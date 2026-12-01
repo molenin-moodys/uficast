@@ -382,3 +382,14 @@ Known gaps accepted after review (Minor, not fixed): store tests do not pin the 
 Documented limitations: at most the 100 newest open pull requests; `gh`'s default host only; `GH_HOST` set in a terminal profile is not visible to a GUI app; a `gh` that is only in a directory added by a terminal profile (for example `~/.local/bin`) counts as not installed; pull requests in SSO-restricted organizations may be missing without any error; no manual refresh control (the list is reloaded on the first entry after 5 minutes).
 
 **Exact next step:** the owner quits Uficast normally, installs/uses the current build, and runs the items under "GitHub pull requests" in `docs/MANUAL_TESTS.md` (real `gh` with real pull requests, signed-out `gh`, first Tab latency, reload after 5 minutes, Keep Awake untouched, Esc/Backspace, light and dark layout). Record the results here. The earlier open items above stay open.
+
+## Calculator: exact decimal arithmetic (November 30, 2026)
+
+- Owner report: `6388.71 - (6275.98 + 6501.44) /2` showed `= 0.0000000000009094947...` instead of `0`.
+- Root cause: `Calculator` parsed numbers and did all arithmetic in `Double`; the sum is not exactly representable in binary, so the exact answer `0` became the residue `9.09e-13`. Rounding to 15 significant digits only hides noise next to a large result; next to a result of 0 it keeps the noise.
+- Fix: `Calculator.evaluate` now returns `Decimal?` and `Calculator.format` takes `Decimal`. Numbers are parsed with `Decimal(string:)`, all of `+ - × ÷ %` is decimal, whole exponents up to 1000 are exact (`NSDecimalPower`), other exponents use `Double` `pow` cut to 15 digits. `format` rounds to 15 significant digits. Overflow (`NaN`) and `1/0` still return nil. `LauncherPanelController` needed no change.
+- Test first: `decimalInputGivesExactDecimalResults` (the reported expression, `0.1+0.2`, `1.1*1.1`, `2^0.5`, `1.5^2`, `2^-2`) was written against the old API and failed to compile; the existing calculator tests now use `Decimal` and still pass.
+- Checks performed (with `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`): `scripts/test.sh --build-system native` **137 core tests passed**; staging build succeeded; `--verify-calculator` printed its PASS line. The old app was quit normally, the staged bundle copied over the owner's bundle and opened.
+- Not observed: the reported expression typed by hand in the real launcher.
+- **Exact next step:** unchanged (the owner's manual checks listed above); additionally type the reported expression in the launcher and expect `= 0`.
+

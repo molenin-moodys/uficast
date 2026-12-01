@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import UficastCore
 
-private func value(_ text: String) -> Double? { Calculator.evaluate(text) }
+private func value(_ text: String) -> Decimal? { Calculator.evaluate(text) }
 
 @Test func evaluatesArithmeticWithPrecedenceParenthesesAndPowers() {
     #expect(value("2+2*3") == 8)
@@ -145,4 +145,15 @@ private func value(_ text: String) -> Double? { Calculator.evaluate(text) }
     #expect(history.id != live.id)
     #expect(LauncherEntry.Kind.calculator.title == "Calculator")
     #expect(LauncherEntry.Kind.history.title == "History")
+}
+
+@Test func decimalInputGivesExactDecimalResults() {
+    #expect(value("6388.71 - (6275.98 + 6501.44) /2") == 0)
+    #expect(Calculator.format(value("6388.71 - (6275.98 + 6501.44) /2")!) == "0")
+    #expect(value("0.1+0.2") == Decimal(string: "0.3"))
+    #expect(value("1.1*1.1") == Decimal(string: "1.21"))
+    #expect(Calculator.format(value("0.1*3")!) == "0.3")
+    #expect(Calculator.format(value("2^0.5")!) == "1.4142135623731")
+    #expect(value("1.5^2") == Decimal(string: "2.25"))
+    #expect(value("2^-2") == Decimal(string: "0.25"))
 }

@@ -3,28 +3,58 @@ import Foundation
 /// A small, total arithmetic evaluator: + - × ÷ ^ % and parentheses. Anything it
 /// cannot read exactly returns nil, so partially typed input shows nothing
 /// instead of a guess. It never traps and never evaluates host-language code.
+/// Arithmetic is decimal (`Decimal`), so `0.1 + 0.2` is exactly `0.3` and
+/// `6388.71 - (6275.98 + 6501.44) / 2` is exactly `0`, not binary noise.
 public enum Calculator {
     static let maximumLength = 200
     static let maximumDepth = 64
+    /// Integer powers up to this size are computed exactly in decimal.
+    static let maximumExactExponent = 1000
+    static let significantDigits = 15
 
-    public static func evaluate(_ text: String) -> Double? {
+    public static func evaluate(_ text: String) -> Decimal? {
         guard text.count <= maximumLength else { return nil }
         var parser = Parser(Array(text))
         guard let value = parser.parseExpression(depth: 0)?.value, parser.isAtEnd(),
-              value.isFinite else { return nil }
+              !value.isNaN, value.isFinite else { return nil }
         return value
     }
 
-    /// At most 15 significant digits, so binary noise such as 0.30000000000000004
-    /// disappears. Always a dot decimal separator, no grouping.
-    public static func format(_ value: Double) -> String {
-        let text = String(format: "%.15g", value)
-        if text.contains("e"), let decimal = Decimal(string: text), decimal.isFinite { return "\(decimal)" }
-        return text == "-0" ? "0" : text
+    /// At most 15 significant digits, so a long quotient such as 1/3 stays short.
+    /// Always a dot decimal separator, no grouping, never scientific notation.
+    public static func format(_ value: Decimal) -> String {
+        guard !value.isNaN, value.isFinite, !value.isZero else { return "0" }
+        var source = value
+        var rounded = Decimal()
+        let magnitude = Int(floor(log10(abs((value as NSDecimalNumber).doubleValue))))
+        NSDecimalRound(&rounded, &source, significantDigits - 1 - magnitude, .plain)
+        return rounded.isZero ? "0" : "\(rounded)"
+    }
+
+    /// `base ^ exponent`. Exact in decimal for whole exponents, otherwise through
+    /// `Double` (a fractional power is irrational in general) cut to 15 digits.
+    static func power(_ base: Decimal, _ exponent: Decimal) -> Decimal? {
+        var source = exponent
+        var whole = Decimal()
+        NSDecimalRound(&whole, &source, 0, .plain)
+        if whole == exponent, abs((whole as NSDecimalNumber).intValue) <= maximumExactExponent {
+            let count = abs((whole as NSDecimalNumber).intValue)
+            var result = Decimal()
+            var factor = base
+            guard NSDecimalPower(&result, &factor, count, .plain) == .noError else { return nil }
+            if exponent < 0 {
+                guard result != 0 else { return nil }
+                return 1 / result
+            }
+            return result
+        }
+        let double = pow((base as NSDecimalNumber).doubleValue, (exponent as NSDecimalNumber).doubleValue)
+        guard double.isFinite, let decimal = Decimal(string: String(format: "%.\(significantDigits)g", double)) else { return nil }
+        return decimal
     }
 
     private struct Operand {
-        var value: Double
+        var value: Decimal
         /// True only for a lone `n%`, which is relative to the left side of + or −.
         var isPercent = false
     }
@@ -82,7 +112,8 @@ public enum Calculator {
             guard peek() == "^" else { return base }
             position += 1
             guard let exponent = parseUnary(depth: depth + 1) else { return nil }
-            return Operand(value: pow(base.value, exponent.value))
+            guard let value = Calculator.power(base.value, exponent.value) else { return nil }
+            return Operand(value: value)
         }
 
         mutating func parsePostfix(depth: Int) -> Operand? {
@@ -123,7 +154,8 @@ public enum Calculator {
             guard !integer.isEmpty || !fraction.isEmpty else { return nil }
             // "1,000" could be a thousands separator: refuse it rather than read 1.
             if usedComma && fraction.count == 3 && !integer.isEmpty { return nil }
-            guard let value = Double("\(integer.isEmpty ? "0" : integer).\(fraction.isEmpty ? "0" : fraction)") else { return nil }
+            guard let value = Decimal(string: "\(integer.isEmpty ? "0" : integer).\(fraction.isEmpty ? "0" : fraction)"),
+                  !value.isNaN else { return nil }
             return Operand(value: value)
         }
     }
