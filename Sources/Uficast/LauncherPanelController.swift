@@ -1172,6 +1172,8 @@ private final class EntryRow: NSTableCellView {
             icon.image = NSImage(systemSymbolName: command.symbolName, accessibilityDescription: nil)
         } else if entry.kind == .pullRequest {
             icon.image = NSImage(systemSymbolName: "arrow.triangle.pull", accessibilityDescription: nil)
+        } else if entry.kind == .link {
+            icon.image = NSImage(systemSymbolName: "globe", accessibilityDescription: nil)
         } else if entry.kind == .calculator || entry.kind == .history {
             icon.image = NSImage(systemSymbolName: entry.kind == .calculator ? "equal.circle.fill" : "clock.arrow.circlepath",
                                  accessibilityDescription: nil)

@@ -51,7 +51,7 @@ public enum ScriptFolderCatalog {
         }
         // A file keeps its existing ID, alias, enabled state and edited options.
         // Manual commands referring to the same file are never duplicated.
-        var existing = Set(updated.scripts.map { canonical($0.path) })
+        var existing = Set(updated.scripts.filter { !$0.isLink }.map { canonical($0.path) })
         for command in discovered where existing.insert(command.path).inserted { updated.scripts.append(command) }
         return Refresh(configuration: updated, notices: notices, found: discovered.count)
     }

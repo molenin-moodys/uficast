@@ -31,11 +31,15 @@ public struct ScriptCommand: Codable, Equatable, Identifiable, Sendable {
     public var workingDirectory: String?
     public var environment: [String: String]
     public var sourceDirectory: String?
+    /// A web address template. When set, the command opens it in the browser instead
+    /// of running a file; `path` is then unused. `{argument}` receives the typed text.
+    public var url: String?
 
     public init(id: String = UUID().uuidString, name: String, alias: String? = nil, isEnabled: Bool = true,
                 path: String, interpreter: String? = nil, requiresArgument: Bool = false,
                 argumentPlaceholder: String = "Argument", resultMode: ResultMode = .discard,
-                timeoutSeconds: Double = 30, workingDirectory: String? = nil, environment: [String: String] = [:], sourceDirectory: String? = nil) {
+                timeoutSeconds: Double = 30, workingDirectory: String? = nil, environment: [String: String] = [:], sourceDirectory: String? = nil,
+                url: String? = nil) {
         self.id = id
         self.name = name
         self.alias = alias
@@ -49,11 +53,15 @@ public struct ScriptCommand: Codable, Equatable, Identifiable, Sendable {
         self.workingDirectory = workingDirectory
         self.environment = environment
         self.sourceDirectory = sourceDirectory
+        self.url = url
     }
 
+    public var isLink: Bool { url != nil }
+
     public var entry: LauncherEntry {
-        LauncherEntry(id: "script:\(id)", name: name, kind: .script,
-                      fileURL: Configuration.fileURL(path), alias: alias, isEnabled: isEnabled)
+        LauncherEntry(id: "script:\(id)", name: name, kind: isLink ? .link : .script,
+                      fileURL: isLink ? URL(string: "uficast://link")! : Configuration.fileURL(path),
+                      alias: alias, isEnabled: isEnabled)
     }
 }
 
@@ -155,7 +163,9 @@ public struct Configuration: Codable, Equatable, Sendable {
             guard !script.id.isEmpty, ids.insert(script.id).inserted else { throw ConfigError.invalid("Script IDs must be unique and nonempty.") }
             guard !script.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ConfigError.invalid("A script needs a name.") }
             try checkAlias(script.alias, enabled: script.isEnabled)
-            try checkPath(script.path)
+            if let template = script.url {
+                try WebLink.validate(template: template, requiresArgument: script.requiresArgument)
+            } else { try checkPath(script.path) }
             if let directory = script.sourceDirectory { try checkPath(directory) }
             if let interpreter = script.interpreter { try checkPath(interpreter) }
             if let directory = script.workingDirectory { try checkPath(directory) }

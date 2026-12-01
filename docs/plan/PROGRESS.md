@@ -415,3 +415,13 @@ Actual checks:
 - Checks performed (with `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`): `scripts/test.sh --build-system native` **137 core tests passed**; staging build succeeded; `--verify-calculator` printed its PASS line. The old app was quit normally, the staged bundle copied over the owner's bundle and opened.
 - Not observed: the reported expression typed by hand in the real launcher.
 - **Exact next step:** unchanged (the owner's manual checks listed above); additionally type the reported expression in the launcher and expect `= 0`.
+
+## Web link commands (December 1, 2026)
+
+- Owner request: a command can be just a URL opened in the browser, optionally taking typed text like `g` + a search query. Chosen design (approach A): the existing command type gains an optional `url` template, so aliases, enabling, Tab input, ordering and usage reuse the script paths. Recorded in `REQUIREMENTS.md` ("Web link commands"), `ARCHITECTURE.md` and `CLAUDE.md`.
+- Implemented: `WebLink` (validate/resolve), `ScriptCommand.url`/`isLink`, entry kind `.link`, validation in `Configuration`, `openLink` in `AppController`, link mode in `ScriptEditor`, Add Link… in the Settings plus menu, globe icon and Type "Link" in Settings and the launcher, script-folder refresh ignores links. A separate "Add Link…" menu item replaces the proposed type switch inside Add Script…; the effect is the same.
+- Test first: `WebLinkTests` (11 tests) was written before the code and failed to compile (`WebLink`, `url`, `.link` missing). Encoding, host/scheme safety, validation, entry kind, old-file compatibility and folder refresh are covered.
+- Checks performed (with `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`): `scripts/test.sh --build-system native` **148 core tests passed**; staging build succeeded; `--verify-script-feedback`, `--verify-calculator`, `--verify-pull-requests` and `--verify-alias-editor` each exited 0 with PASS.
+- Not observed: the real flow in the installed app (Add Link…, Tab, typing, Enter, the browser opening, a refused address, Edit/Delete). No automated check covers `openLink` or the editor; follow "Web link commands" in `docs/MANUAL_TESTS.md`. No screenshot was taken and the README images were not regenerated.
+- **Exact next step:** the owner runs the "Web link commands" items in `docs/MANUAL_TESTS.md`, then the earlier open manual checks.
+

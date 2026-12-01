@@ -91,6 +91,17 @@ Use a dedicated settings window with two useful sections: **General** and **Comm
 - A command is an explicitly selected local file/executable, not arbitrary shell source entered into the launcher.
 - Existing Raycast scripts have not been supplied. Use generic examples; migrate the owner's real Kibana command when available. The folder importer recognizes title and one required text argument; broader Raycast metadata/import compatibility remains outside v1.
 
+## Web link commands
+
+Owner request (December 1, 2026): a command can be just a web address, with no script file.
+
+- Settings → plus menu → Add Link… creates a command with a web address template, a name and an optional alias. It appears in the launcher and in Settings like any command (type **Link**, globe icon) and can be edited, disabled and deleted.
+- The address must be one `http` or `https` URL with a fixed host and no spaces. It opens in the default browser through `NSWorkspace`; no process is started, so there is no timeout or running state.
+- Optional text input (like `g` + a search): when "Insert typed text at {argument}" is on, the template must hold `{argument}` exactly once after the host. Tab or Enter on the command asks for the text; Enter opens the address with the text trimmed and percent-encoded (everything except letters, digits and `-._~`), so it can never change the scheme, host or path structure. An empty text is refused in the launcher.
+- If the system refuses to open the address the launcher stays open and shows the error. On success the launcher closes and the browser takes focus.
+- Only the command name is kept in recent runs; the address and the typed text are never written to the history.
+- Existing scripts and configurations are unchanged; a script folder refresh never touches link commands.
+
 ## Deferred features
 
 Shortcuts/Kasa, clipboard history, snippets, file search, window management, calculator, AI, plugin marketplace, cloud sync, multiple argument fields, script-specific global shortcuts, arbitrary key-remapping rules, custom layout-switching engine, arbitrary-layout transliteration, automatic updates, and publishing/notarization.

@@ -299,7 +299,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
             changeKeepAwake(enabled: command.keepsAwake)
             return
         }
-        if entry.kind == .script {
+        if entry.kind == .script || entry.kind == .link {
             guard let command = settingsModel.configuration.scripts.first(where: { $0.entry.id == entry.id && $0.isEnabled }) else { return }
             if command.requiresArgument { launcher.enterArgument(command) }
             else { runScript(id: command.id, argument: nil) }
@@ -343,6 +343,27 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         }
     }
 
+    /// A link command starts no process: it opens the address at once. The launcher
+    /// closes only after the system accepted the address, so a refusal stays visible.
+    private func openLink(_ command: ScriptCommand, argument: String?) {
+        guard let template = command.url, let url = WebLink.resolve(template: template, argument: argument) else {
+            launcher.showInputError("\(command.name) has no valid web address."); return
+        }
+        guard NSWorkspace.shared.open(url) else {
+            let message = "\(command.name): the system could not open the address."
+            launcher.showInputError(message)
+            settingsModel.lastActionStatus = message
+            return
+        }
+        launcher.dismiss(restoreFocus: false)
+        launcher.recordUse(command.entry.id)
+        // The address and the typed text can be private, so only the name is kept.
+        let message = "\(command.name): opened."
+        settingsModel.recentRuns.insert(message, at: 0)
+        settingsModel.recentRuns = Array(settingsModel.recentRuns.prefix(10))
+        settingsModel.lastActionStatus = message
+    }
+
     private func runScript(id: String, argument: String?) {
         guard let command = settingsModel.configuration.scripts.first(where: { $0.id == id && $0.isEnabled }) else {
             launcher.showInputError("This command is no longer enabled."); return
@@ -353,6 +374,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         guard command.requiresArgument == (argument != nil) else {
             launcher.showInputError("The command's argument settings changed. Select it again."); return
         }
+        if command.isLink { openLink(command, argument: argument); return }
         settingsModel.activeScripts[id] = command.name
         cancelledScripts.remove(id)
         settingsModel.lastActionStatus = "Running \(command.name)…"

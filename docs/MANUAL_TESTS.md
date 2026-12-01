@@ -126,3 +126,12 @@ Owner-led. Quit Uficast normally before installing the build. The not-installed 
 - [ ] Observe the seconds beside the system clock for at least a minute, including while browsing the menu. Repeat after wake and an owner-initiated time-zone change; do not change the system clock merely for verification.
 - [ ] Change the format and Show Icon, reopen/restart and confirm persistence; disabling the clock restores the cup/zzz button. Restore the owner's chosen preferences.
 - [ ] Check Open Launcher, Settings, Date & Time, Keep Awake submenu and Quit; actual power changes remain part of the owner-led power test.
+
+## Web link commands
+
+1. Settings → plus → Add Link…, name `Search`, alias `s`, address `https://www.google.com/search?q={argument}`, turn on "Insert typed text at {argument}", Save. The row shows a globe and type Link.
+2. Open the launcher, type `s`, press Tab, type `swift & decimal #1`, press Enter. Expect the default browser to open the search for exactly that text and the launcher to close.
+3. Add a second link `https://example.com/` without the text option. Selecting it and pressing Enter opens it at once.
+4. Try to save an address `ftp://x`, `https://{argument}.example.com/` or a template with the option on but no `{argument}`. Each must be refused with a message and nothing saved.
+5. In the history row of Settings → General, recent runs show only `Search: opened.`, never the address or the typed text.
+6. Edit and Delete work for a link; disabling it hides it from the launcher.

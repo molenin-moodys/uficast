@@ -2,11 +2,12 @@ import Foundation
 
 public struct LauncherEntry: Identifiable, Hashable, Sendable {
     public enum Kind: String, Codable, Sendable {
-        case application, script, builtIn, calculator, history, pullRequest
+        case application, script, link, builtIn, calculator, history, pullRequest
         public var title: String {
             switch self {
             case .application: "Application"
             case .script: "Script"
+            case .link: "Link"
             case .builtIn: "Command"
             case .calculator: "Calculator"
             case .history: "History"

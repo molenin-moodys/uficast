@@ -13,6 +13,7 @@ Uficast includes a Day-O-style clock and native calendar in its single menu-bar 
 - **Calculator**: type a formula such as `24*3+10` or `200+10%` and Enter copies the result. Past calculations appear below as you type or after `calc`, and an unfinished formula is still there when you reopen the launcher.
 - **GitHub pull requests**: type `gh`, press Tab, type to filter your open pull requests by title, and press Enter to open one in the browser. It uses the GitHub CLI (`gh`) that is already installed and signed in; Uficast stores no GitHub credentials and no pull request data.
 - **Script folders** to discover local shell, Python and AppleScript commands, including Raycast title/argument headers.
+- **Web links**: a command can be just a web address, optionally with `{argument}` for a search such as `g` + a query; it opens in the default browser.
 - **Local scripts** using shell, AppleScript or another configured interpreter. Pass one unchanged text argument and optionally open a generated URL.
 - **Per-app shortcuts** to show, hide or launch an application.
 - **Keep Awake** keeps the display and Mac awake with timed or indefinite sessions remembered across relaunches, plus optional start at login.

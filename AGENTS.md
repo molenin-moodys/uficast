@@ -33,3 +33,5 @@
 - Caffeine must keep the screen on as well as prevent idle system sleep. Use the shared native PreventUserIdleDisplaySleep assertion for launcher/menu/General sessions; the earlier system-only/display-may-sleep default is superseded. Preserve timed expiry, remembered state and release ownership.
 
 - GitHub pull requests: the built-in `gh` command (Tab or Enter on it) opens a filterable list of the owner's open pull requests, loaded with the `gh` CLI found on PATH, kept in memory for 5 minutes, newest first; Enter opens the selected pull request in the browser. Exact argv with no shell, the filter never reaches `gh`, no pull request data is written to disk, and no new permissions are requested. A late result never changes the view or reopens the panel, and a failure is never cached or retried automatically.
+
+- Web link commands: a command may be a web address (optional `{argument}` for typed text, as in `g` + a search) opened with `NSWorkspace`, no process. Only `http`/`https` with a fixed host; typed text is percent-encoded; never write the address or the typed text to history, logs or fixtures.
