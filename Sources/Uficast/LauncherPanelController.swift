@@ -11,13 +11,17 @@ private final class LauncherPanel: NSPanel {
 final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private let panel: LauncherPanel
     private let field = NSTextField()
-    private let table = NSTableView()
+    private let table = TaskTableView()
+    private let resultsScroll = NSScrollView()
+    private let taskCard = TaskCardView()
+    private let taskCounts = NSTextField(labelWithString: "")
     private let emptyLabel = NSTextField(labelWithString: "Discovering applications…")
     private let icons = IconStore()
     private static let defaultHint = "↑↓ Select  ·  ↩ Open  ·  Tab Argument  ·  Esc Close"
     private static let calculatorHint = "↑↓ Select  ·  ↩ Copy Result  ·  Tab Edit  ·  Esc Close"
     private static let pullRequestHint = "↑↓ Select  ·  ↩ Open  ·  Esc Back"
     private static let pullRequestLoadingHint = "Loading pull requests…  ·  Esc Back"
+    private static let taskFilterHint = "↓ Select  ·  Tab Open/Done  ·  Esc Back"
     private let hint = NSTextField(labelWithString: LauncherPanelController.defaultHint)
     private let token = NSButton()
     private let argumentScroll = ArgumentScrollView()
@@ -31,6 +35,9 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
     /// The search field starts at the panel edge; in pull-request mode it starts after the token.
     private var fieldLeading: NSLayoutConstraint!
     private var fieldLeadingAfterToken: NSLayoutConstraint!
+    /// In task mode the search field ends before the Open/Done counts.
+    private var fieldTrailing: NSLayoutConstraint!
+    private var fieldTrailingBeforeCounts: NSLayoutConstraint!
     private var activeRunID: UUID?
     private var latestRunID: UUID?
     private var lastFailure: (command: ScriptCommand, argument: String?, message: String)?
@@ -40,6 +47,20 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
     private var pullRequests: [PullRequest] = []
     /// The latest pull-request load; nil when nothing is pending.
     private var pullRequestLoadID: UUID?
+    private var taskMode = false
+    /// The task list state; the session decides every key, this controller only renders it.
+    private var taskSession: TaskListSession?
+    /// A store problem shown in the failure area while the list stays empty.
+    private var taskProblem: String?
+    /// The entries last given to `setEntries`, for the task list alias on the token.
+    private var entries: [LauncherEntry] = []
+    /// Marks a task as done (`.complete`) or open again (`.reopen`); the owner then calls `updateTasks`.
+    var onTaskAction: ((TaskAction) -> Void)?
+    /// Deletes a done task after a mouse click on its × button.
+    var onTaskDelete: ((UUID) -> Void)?
+    var taskNow: () -> Date = { Date() }
+    var taskCalendar = Calendar.current
+    var taskLocale = Locale.current
     /// Opens a pull request in the browser; the native check injects a fake.
     var openURL: (URL) -> Bool = { NSWorkspace.shared.open($0) }
     private var isDismissing = false
@@ -98,7 +119,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
         field.setAccessibilityLabel("Search applications and commands")
         let line = NSBox()
         line.boxType = .separator
-        let scroll = NSScrollView()
+        let scroll = resultsScroll
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         table.backgroundColor = .clear
@@ -175,12 +196,17 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
         failureLabel.isHidden = true
         editInputButton.isHidden = true
         failureBox.isHidden = true
-        for view in [field, line, scroll, emptyLabel, hint, token, argumentScroll, placeholder, settingsButton, failureBox] {
+        taskCard.isHidden = true
+        taskCounts.font = .systemFont(ofSize: 13)
+        taskCounts.textColor = .secondaryLabelColor
+        taskCounts.isHidden = true
+        taskCounts.setContentCompressionResistancePriority(.required, for: .horizontal)
+        for view in [field, line, scroll, taskCard, emptyLabel, hint, token, argumentScroll, placeholder, settingsButton, failureBox,
+                     taskCounts] {
             view.translatesAutoresizingMaskIntoConstraints = false
             background.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            field.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -24),
             field.topAnchor.constraint(equalTo: background.topAnchor, constant: 24),
             field.heightAnchor.constraint(equalToConstant: 38),
             line.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 20),
@@ -190,8 +216,14 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
             scroll.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -12),
             scroll.topAnchor.constraint(equalTo: line.bottomAnchor, constant: 12),
             scroll.bottomAnchor.constraint(equalTo: failureBox.topAnchor, constant: -12),
+            taskCard.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
+            taskCard.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
+            taskCard.topAnchor.constraint(equalTo: scroll.topAnchor),
+            taskCard.bottomAnchor.constraint(equalTo: scroll.bottomAnchor),
+            taskCounts.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -24),
+            taskCounts.centerYAnchor.constraint(equalTo: field.centerYAnchor),
             failureBox.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 24),
-            failureBox.trailingAnchor.constraint(equalTo: field.trailingAnchor),
+            failureBox.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -24),
             failureBox.bottomAnchor.constraint(equalTo: hint.topAnchor),
             failureLabel.widthAnchor.constraint(equalTo: failureBox.widthAnchor),
             emptyLabel.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
@@ -199,7 +231,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
             hint.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 24),
             hint.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -16),
             hint.trailingAnchor.constraint(lessThanOrEqualTo: settingsButton.leadingAnchor, constant: -12),
-            settingsButton.trailingAnchor.constraint(equalTo: field.trailingAnchor),
+            settingsButton.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -24),
             settingsButton.centerYAnchor.constraint(equalTo: hint.centerYAnchor),
             settingsButton.widthAnchor.constraint(equalToConstant: 28),
             settingsButton.heightAnchor.constraint(equalToConstant: 28),
@@ -207,7 +239,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
             token.centerYAnchor.constraint(equalTo: field.centerYAnchor),
             token.widthAnchor.constraint(lessThanOrEqualToConstant: 220),
             argumentScroll.leadingAnchor.constraint(equalTo: token.trailingAnchor, constant: 12),
-            argumentScroll.trailingAnchor.constraint(equalTo: field.trailingAnchor),
+            argumentScroll.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -24),
             argumentScroll.topAnchor.constraint(equalTo: field.topAnchor),
             argumentScroll.heightAnchor.constraint(equalTo: field.heightAnchor),
             placeholder.leadingAnchor.constraint(equalTo: argumentScroll.leadingAnchor, constant: 10),
@@ -219,14 +251,22 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
         fieldLeading = field.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 24)
         fieldLeading.isActive = true
         fieldLeadingAfterToken = field.leadingAnchor.constraint(equalTo: token.trailingAnchor, constant: 12)
+        fieldTrailing = field.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -24)
+        fieldTrailing.isActive = true
+        fieldTrailingBeforeCounts = field.trailingAnchor.constraint(equalTo: taskCounts.leadingAnchor, constant: -12)
+        let handleTaskKey: (TaskKey, Bool) -> Bool = { [weak self] key, isRepeat in
+            self?.handleTaskKey(key, isRepeat: isRepeat) ?? false
+        }
+        taskCard.onKey = handleTaskKey
     }
 
     @objc private func openSettingsFromLauncher() { onOpenSettings?() }
 
     func setEntries(_ entries: [LauncherEntry], refreshing: Bool = false) {
+        self.entries = entries
         index = SearchIndex(entries: entries)
         reloadResults()
-        if results.isEmpty && refreshing && !pullRequestMode { emptyLabel.stringValue = "Discovering applications…" }
+        if results.isEmpty && refreshing && !pullRequestMode && !taskMode { emptyLabel.stringValue = "Discovering applications…" }
     }
 
     func renderPreview(to url: URL, argumentMode: Bool, emptyArgument: Bool = false, failure: Bool = false,
@@ -660,11 +700,12 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
     }
 
     private func reloadResults(preserveSelection: Bool = true) {
+        if taskMode { renderTasks(); return }
         let previousID = preserveSelection && results.indices.contains(table.selectedRow) ? results[table.selectedRow].id : nil
         if pullRequestMode {
             results = PullRequestFilter.apply(field.stringValue, to: pullRequests).map(LauncherEntry.pullRequest)
         } else {
-            results = argumentCommand.map { [$0.entry] } ?? searchResults(for: field.stringValue)
+            results = argumentCommand.map { [Self.argumentEntry($0)] } ?? searchResults(for: field.stringValue)
         }
         table.reloadData()
         // A failed pull-request load shows its message in the failure area instead.
@@ -691,8 +732,18 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
         return live + applications + calculator.suggestions(for: query.expression).map(LauncherEntry.calculatorHistory)
     }
 
+    /// The row shown in argument mode. Add Task is a built-in command, not a script.
+    private static func argumentEntry(_ command: ScriptCommand) -> LauncherEntry {
+        guard isAddTask(command) else { return command.entry }
+        var entry = BuiltInCommand.addTask.entry
+        entry.alias = command.alias
+        return entry
+    }
+
+    private static func isAddTask(_ command: ScriptCommand?) -> Bool { command?.id == BuiltInCommand.addTask.entry.id }
+
     private func refreshHint() {
-        guard argumentCommand == nil, !pullRequestMode, failureBox.isHidden else { return }
+        guard argumentCommand == nil, !pullRequestMode, !taskMode, failureBox.isHidden else { return }
         let kind = results.indices.contains(table.selectedRow) ? results[table.selectedRow].kind : nil
         hint.stringValue = kind == .calculator || kind == .history ? Self.calculatorHint : Self.defaultHint
         hint.textColor = .secondaryLabelColor
@@ -701,6 +752,15 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
     func tableViewSelectionDidChange(_ notification: Notification) { refreshHint() }
 
     func controlTextDidChange(_ notification: Notification) {
+        if taskMode {
+            guard var session = taskSession else { return }
+            // Typing does nothing outside filter focus (for example after a click into the field).
+            guard session.focus == .filter else { field.stringValue = session.filter; return }
+            session.setFilter(field.stringValue)
+            taskSession = session
+            renderTasks()
+            return
+        }
         if pullRequestMode {
             // Filtering keeps the loading or failure state and its hint.
             reloadResults(preserveSelection: false)
@@ -721,12 +781,21 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
         let item = results[row]
         let cell = EntryRow()
         cell.configure(item, icons: icons)
+        if taskMode, let session = taskSession, session.rows.indices.contains(row) {
+            let task = session.rows[row]
+            let id = task.id
+            cell.configureTask(isDone: task.completedAt != nil,
+                               isOverdue: taskRowLabel(task).isOverdue,
+                               onDelete: task.completedAt == nil ? nil : { [weak self] in self?.deleteTask(id) })
+        }
         return cell
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { RoundedResultRow() }
 
     @objc private func activateSelected() {
+        // Task keys go through the session; a double-click on a task row does nothing.
+        if taskMode { return }
         if pullRequestMode { openSelectedPullRequest(); return }
         guard activeRunID == nil else { showInputError("This script is still running."); return }
         if argumentCommand != nil { submitArgument(); return }
@@ -812,7 +881,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
     }
 
     func dismiss(restoreFocus: Bool = true) {
-        let query = argumentCommand != nil || pullRequestMode ? previousQuery : field.stringValue
+        let query = argumentCommand != nil || pullRequestMode || taskMode ? previousQuery : field.stringValue
         clearArgument()
         guard panel.isVisible, !isDismissing else { return }
         // An unfinished formula survives hiding; every other input is dropped.
@@ -830,7 +899,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
 
     func focusSearch() {
         if !panel.isVisible { show() }
-        if argumentCommand != nil { returnToSearch() }
+        if argumentCommand != nil || taskMode { returnToSearch() }
         panel.makeFirstResponder(field)
         field.selectText(nil)
     }
@@ -838,6 +907,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
     func windowDidResignKey(_ notification: Notification) { dismiss(restoreFocus: false) }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if taskMode { return taskFilterCommand(commandSelector) }
         if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
             if pullRequestMode { returnToSearch() } else { dismiss() }
             return true
@@ -889,7 +959,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
         token.isHidden = false
         argumentScroll.isHidden = false
         placeholder.isHidden = false
-        hint.stringValue = "Paste one argument  ·  ↩ Run  ·  Esc Back"
+        hint.stringValue = Self.isAddTask(command) ? "↩ Save  ·  Esc Back" : "Paste one argument  ·  ↩ Run  ·  Esc Back"
         hint.textColor = .secondaryLabelColor
         reloadResults()
         panel.makeFirstResponder(argumentInput)
@@ -947,6 +1017,180 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
     private func showPullRequestHint(_ text: String) {
         hint.stringValue = text
         hint.textColor = .secondaryLabelColor
+    }
+
+    // MARK: Task mode
+
+    /// Enters the task list. Not on a hidden panel and never twice, because a second entry
+    /// would overwrite `previousQuery`. A store `problem` is shown and the list stays empty.
+    func enterTasks(tasks: [TaskItem], problem: String?) {
+        guard panel.isVisible, !taskMode, !pullRequestMode, argumentCommand == nil else { return }
+        configureTasks(tasks: tasks, problem: problem)
+    }
+
+    /// Applies a store change while the list is open. Ignored outside task mode, so a late
+    /// update after hiding never changes the view or reopens the panel.
+    func updateTasks(_ tasks: [TaskItem]) {
+        guard taskMode, panel.isVisible, taskProblem == nil, var session = taskSession else { return }
+        session.update(tasks: tasks, now: taskNow())
+        taskSession = session
+        renderTasks()
+    }
+
+    private func configureTasks(tasks: [TaskItem], problem: String?) {
+        activeRunID = nil
+        hideFailure()
+        previousQuery = field.stringValue
+        taskMode = true
+        taskProblem = problem
+        taskSession = TaskListSession(tasks: problem == nil ? tasks : [], now: taskNow(), calendar: taskCalendar)
+        field.stringValue = ""
+        field.placeholderString = "Filter tasks…"
+        field.setAccessibilityLabel("Filter tasks")
+        fieldLeading.isActive = false
+        fieldLeadingAfterToken.isActive = true
+        fieldTrailing.isActive = false
+        fieldTrailingBeforeCounts.isActive = true
+        let listEntryID = BuiltInCommand.tasks.entry.id
+        let alias = entries.first { $0.id == listEntryID }?.alias ?? BuiltInCommand.tasks.entry.alias
+        token.title = alias ?? "Tasks"
+        token.isHidden = false
+        taskCounts.isHidden = false
+        table.onKey = { [weak self] key, isRepeat in self?.handleTaskKey(key, isRepeat: isRepeat) ?? false }
+        if let problem {
+            failureLabel.stringValue = problem
+            failureLabel.toolTip = problem
+            failureLabel.isHidden = false
+            editInputButton.isHidden = true
+            failureBox.isHidden = false
+            failureHeight.constant = 56
+        }
+        renderTasks()
+    }
+
+    /// Filter focus: the field keeps typing and editing; the task keys go to the session.
+    private func taskFilterCommand(_ selector: Selector) -> Bool {
+        let key: TaskKey
+        switch selector {
+        case #selector(NSResponder.cancelOperation(_:)): key = .escape
+        case #selector(NSResponder.moveDown(_:)): key = .down
+        case #selector(NSResponder.moveUp(_:)): key = .up
+        case #selector(NSResponder.insertNewline(_:)): key = .enter
+        case #selector(NSResponder.insertTab(_:)): key = .tab
+        case #selector(NSResponder.deleteBackward(_:)):
+            // A non-empty filter is edited by the field itself.
+            guard field.stringValue.isEmpty else { return false }
+            key = .backspace
+        default: return false
+        }
+        // A held Backspace that empties the filter must not also leave the mode.
+        return handleTaskKey(key, isRepeat: NSApp.currentEvent?.isARepeat ?? false)
+    }
+
+    /// Every task key in every focus: the session decides, then the view is rendered and the
+    /// action is passed on.
+    private func handleTaskKey(_ key: TaskKey, isRepeat: Bool) -> Bool {
+        guard taskMode, var session = taskSession else { return false }
+        let action = session.handle(key, isRepeat: isRepeat)
+        taskSession = session
+        switch action {
+        case .none:
+            renderTasks()
+        case .leaveMode:
+            returnToSearch()
+        case .complete, .reopen:
+            renderTasks()
+            onTaskAction?(action)
+        }
+        return true
+    }
+
+    private func deleteTask(_ id: UUID) {
+        guard taskMode, taskSession?.view == .done else { return }
+        onTaskDelete?(id)
+    }
+
+    private func renderTasks() {
+        guard taskMode, let session = taskSession else { return }
+        results = session.rows.map { LauncherEntry.task($0, label: taskRowLabel($0)) }
+        table.reloadData()
+        if let id = session.selectedID, let row = session.rows.firstIndex(where: { $0.id == id }) {
+            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            table.scrollRowToVisible(row)
+        } else {
+            table.deselectAll(nil)
+        }
+        if field.stringValue != session.filter { field.stringValue = session.filter }
+        taskCounts.attributedStringValue = taskCountsText(session)
+
+        var cardTask: TaskItem?
+        if case .card(let id) = session.focus { cardTask = session.rows.first { $0.id == id } }
+        if let cardTask {
+            taskCard.configure(cardTask, due: TaskDueLabel.launcher(cardTask, now: taskNow(), calendar: taskCalendar,
+                                                                    locale: taskLocale),
+                               created: taskDateText(cardTask.createdAt, template: "yMMMdjmm"),
+                               completed: cardTask.completedAt.map { taskDateText($0, template: "yMMMdjmm") })
+        }
+        taskCard.isHidden = cardTask == nil
+        resultsScroll.isHidden = cardTask != nil
+        emptyLabel.isHidden = !results.isEmpty || cardTask != nil || taskProblem != nil
+        emptyLabel.stringValue = !session.filter.isEmpty ? "No matching tasks"
+            : session.view == .open ? "No open tasks." : "No done tasks."
+
+        let finishWord = session.view == .open ? "Done" : "Reopen"
+        let otherViewCount = session.view == .open ? session.doneCount : session.openCount
+        hint.stringValue = taskProblem != nil ? "Esc Back"
+            : cardTask != nil ? "⌫ \(finishWord)  ·  Esc Back"
+            : session.focus == .rows ? "↩ Open  ·  ⌫ \(finishWord)  ·  Esc Filter"
+            : !results.isEmpty || !session.filter.isEmpty ? Self.taskFilterHint
+            : otherViewCount > 0 ? "Tab Open/Done  ·  Esc Back" : "Esc Back"
+        hint.textColor = .secondaryLabelColor
+
+        let responder: NSResponder = cardTask != nil ? taskCard : session.focus == .rows ? table : field
+        if responder === field {
+            // Keep an active field editor, so the caret and the typed text stay as they are.
+            if field.currentEditor() == nil || panel.firstResponder !== field.currentEditor() {
+                panel.makeFirstResponder(field)
+                if let editor = field.currentEditor() {
+                    editor.selectedRange = NSRange(location: field.stringValue.utf16.count, length: 0)
+                }
+            }
+        } else if panel.firstResponder !== responder {
+            panel.makeFirstResponder(responder)
+        }
+    }
+
+    /// An open row shows the due label; a done row shows its completion date.
+    private func taskRowLabel(_ task: TaskItem) -> TaskDueLabel {
+        if let completedAt = task.completedAt {
+            return TaskDueLabel(text: taskDateText(completedAt, template: "MMMd"), isOverdue: false)
+        }
+        return TaskDueLabel.launcher(task, now: taskNow(), calendar: taskCalendar, locale: taskLocale)
+    }
+
+    private func taskDateText(_ date: Date, template: String) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = taskCalendar
+        formatter.timeZone = taskCalendar.timeZone
+        formatter.locale = taskLocale
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        return formatter.string(from: date)
+    }
+
+    /// "Open 5 · Done 2", with the current view in the primary color.
+    private func taskCountsText(_ session: TaskListSession) -> NSAttributedString {
+        let text = NSMutableAttributedString()
+        let parts = [("Open \(session.openCount)", session.view == .open), ("Done \(session.doneCount)", session.view == .done)]
+        for (index, part) in parts.enumerated() {
+            if index > 0 {
+                text.append(NSAttributedString(string: " · ", attributes: [
+                    .font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.secondaryLabelColor]))
+            }
+            text.append(NSAttributedString(string: part.0, attributes: [
+                .font: NSFont.systemFont(ofSize: 13, weight: part.1 ? .semibold : .regular),
+                .foregroundColor: part.1 ? NSColor.labelColor : NSColor.secondaryLabelColor]))
+        }
+        return text
     }
 
     func showInputError(_ message: String) {
@@ -1027,6 +1271,15 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
         pullRequestMode = false
         pullRequests = []
         pullRequestLoadID = nil
+        taskMode = false
+        taskSession = nil
+        taskProblem = nil
+        table.onKey = nil
+        taskCard.isHidden = true
+        resultsScroll.isHidden = false
+        taskCounts.isHidden = true
+        fieldTrailingBeforeCounts.isActive = false
+        fieldTrailing.isActive = true
         field.placeholderString = "Search applications and commands…"
         field.setAccessibilityLabel("Search applications and commands")
         fieldLeadingAfterToken.isActive = false
@@ -1044,6 +1297,8 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
         guard let command = argumentCommand else { return }
         let value = argumentInput.string
         guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            // Enter with an empty task does nothing.
+            if Self.isAddTask(command) { return }
             showInputError("Enter an argument before running."); return
         }
         guard !value.contains("\0") else { showInputError("The argument contains a null character."); return }
@@ -1108,6 +1363,8 @@ private final class EntryRow: NSTableCellView {
     private var inlineConstraints: [NSLayoutConstraint] = []
     private var subtitleConstraints: [NSLayoutConstraint] = []
     private var usesSubtitleLayout = false
+    private var kindTrailing: NSLayoutConstraint!
+    private var deleteButton: TaskDeleteButton?
     var hasLoadedIcon: Bool {
         icon.image?.representations.contains { $0 is NSBitmapImageRep && $0.pixelsWide == 64 && $0.pixelsHigh == 64 } ?? false
     }
@@ -1134,9 +1391,10 @@ private final class EntryRow: NSTableCellView {
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: 30), icon.heightAnchor.constraint(equalToConstant: 30),
             name.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 14),
-            kind.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
             kind.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+        kindTrailing = kind.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16)
+        kindTrailing.isActive = true
         // Ordinary rows: title, alias on the same line, kind on the right.
         inlineConstraints = [
             name.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -1172,6 +1430,8 @@ private final class EntryRow: NSTableCellView {
             icon.image = NSImage(systemSymbolName: command.symbolName, accessibilityDescription: nil)
         } else if entry.kind == .pullRequest {
             icon.image = NSImage(systemSymbolName: "arrow.triangle.pull", accessibilityDescription: nil)
+        } else if entry.kind == .task {
+            icon.image = NSImage(systemSymbolName: "circle", accessibilityDescription: nil)
         } else if entry.kind == .link {
             icon.image = NSImage(systemSymbolName: "globe", accessibilityDescription: nil)
         } else if entry.kind == .calculator || entry.kind == .history {
@@ -1186,12 +1446,43 @@ private final class EntryRow: NSTableCellView {
         let isCalculation = entry.kind == .calculator || entry.kind == .history
         showSubtitle(entry.kind == .pullRequest)
         name.stringValue = isCalculation ? "= \(entry.name)" : entry.name
-        alias.stringValue = entry.alias ?? ""
-        kind.stringValue = entry.kind.title
+        // A task row shows its due (or completion) label right-aligned in place of the kind.
+        alias.stringValue = entry.kind == .task ? "" : entry.alias ?? ""
+        kind.stringValue = entry.kind == .task ? entry.alias ?? "" : entry.kind.title
+        kind.textColor = .secondaryLabelColor
         // The kind is hidden on pull request rows but still read by VoiceOver.
         setAccessibilityLabel(isCalculation ? "\(entry.alias ?? "") equals \(entry.name), \(kind.stringValue)"
                               : entry.kind == .pullRequest ? "\(entry.name), \(entry.alias ?? ""), \(kind.stringValue)"
+                              : entry.kind == .task ? "\(entry.name), \(entry.alias ?? ""), \(entry.kind.title)"
                               : "\(entry.name), \(kind.stringValue)")
+    }
+
+    /// Task details after `configure`: a filled check for a done task, a red overdue label, and
+    /// the mouse-only × on Done rows.
+    func configureTask(isDone: Bool, isOverdue: Bool, onDelete: (() -> Void)?) {
+        icon.image = NSImage(systemSymbolName: isDone ? "checkmark.circle.fill" : "circle", accessibilityDescription: nil)
+        kind.textColor = isOverdue && !isDone ? .systemRed : .secondaryLabelColor
+        deleteButton?.removeFromSuperview()
+        deleteButton = nil
+        kindTrailing.isActive = false
+        if let onDelete {
+            let button = TaskDeleteButton()
+            button.onClick = onDelete
+            button.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(button)
+            kindTrailing = kind.trailingAnchor.constraint(equalTo: button.leadingAnchor, constant: -10)
+            NSLayoutConstraint.activate([
+                button.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+                button.centerYAnchor.constraint(equalTo: centerYAnchor),
+                button.widthAnchor.constraint(equalToConstant: 22),
+                button.heightAnchor.constraint(equalToConstant: 22),
+            ])
+            deleteButton = button
+        } else {
+            kindTrailing = kind.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16)
+        }
+        kindTrailing.isActive = true
+        if isDone { setAccessibilityLabel("\(name.stringValue), done \(kind.stringValue), Task") }
     }
 }
 

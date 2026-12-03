@@ -167,3 +167,16 @@ private func task(_ text: String = "Report for Anna", due: Date, hasTime: Bool =
     let unknown = Data(#"{"state":"weird"}"#.utf8)
     #expect(throws: DecodingError.self) { try JSONDecoder().decode(TaskItem.Enrichment.self, from: unknown) }
 }
+
+@Test func taskLauncherEntryUsesTitleAndLabelButNotText() {
+    let id = UUID()
+    let item = TaskItem(id: id, text: "Call Bob about the quarterly report\nsecond line", title: nil,
+                        due: date("2026-12-04"), dueHasTime: false, dueIsDefault: true,
+                        createdAt: date("2026-12-03"), completedAt: nil, enrichment: .pending)
+    let entry = LauncherEntry.task(item, label: TaskDueLabel(text: "Tomorrow", isOverdue: false))
+    #expect(entry.kind == .task && entry.kind.title == "Task")
+    #expect(entry.id == "task:\(id.uuidString)")
+    #expect(entry.name == "Call Bob about the quarterly report")
+    #expect(entry.alias == "Tomorrow")
+    #expect(!entry.fileURL.absoluteString.contains("Bob"))
+}

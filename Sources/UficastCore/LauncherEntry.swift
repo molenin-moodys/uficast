@@ -57,3 +57,12 @@ public enum SearchText {
             .lowercased()
     }
 }
+
+extension LauncherEntry {
+    /// A row of the launcher task list: the display title and the due (or completion) label.
+    /// The id holds only the task id, so task text never reaches usage records.
+    public static func task(_ task: TaskItem, label: TaskDueLabel) -> LauncherEntry {
+        LauncherEntry(id: "task:\(task.id.uuidString)", name: task.displayTitle, kind: .task,
+                      fileURL: URL(string: "uficast://task/\(task.id.uuidString)")!, alias: label.text)
+    }
+}
