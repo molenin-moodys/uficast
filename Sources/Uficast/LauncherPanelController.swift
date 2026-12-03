@@ -751,11 +751,18 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
 
     func tableViewSelectionDidChange(_ notification: Notification) { refreshHint() }
 
+    func controlTextDidBeginEditing(_ notification: Notification) {
+        if taskMode, taskSession?.focus != .filter {
+            snapTaskFocusToFilter()
+            renderTasks()
+        }
+    }
+
     func controlTextDidChange(_ notification: Notification) {
         if taskMode {
+            // Typing in the field (for example after a click into it) means filter focus.
+            snapTaskFocusToFilter()
             guard var session = taskSession else { return }
-            // Typing does nothing outside filter focus (for example after a click into the field).
-            guard session.focus == .filter else { field.stringValue = session.filter; return }
             session.setFilter(field.stringValue)
             taskSession = session
             renderTasks()
@@ -970,7 +977,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
     @discardableResult
     func enterPullRequests(cached: [PullRequest]?) -> UUID? {
         // Not on a hidden panel, and never twice: a second entry would overwrite previousQuery.
-        guard panel.isVisible, !pullRequestMode else { return nil }
+        guard panel.isVisible, !pullRequestMode, !taskMode else { return nil }
         return configurePullRequests(cached: cached)
     }
 
@@ -1077,14 +1084,20 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
         case #selector(NSResponder.moveUp(_:)): key = .up
         case #selector(NSResponder.insertNewline(_:)): key = .enter
         case #selector(NSResponder.insertTab(_:)): key = .tab
+        // Shift+Tab must not move the key view out of the filter field.
+        case #selector(NSResponder.insertBacktab(_:)): return true
         case #selector(NSResponder.deleteBackward(_:)):
             // A non-empty filter is edited by the field itself.
             guard field.stringValue.isEmpty else { return false }
             key = .backspace
         default: return false
         }
-        // A held Backspace that empties the filter must not also leave the mode.
-        return handleTaskKey(key, isRepeat: NSApp.currentEvent?.isARepeat ?? false)
+        // The field has the focus, so the session must be in filter focus before any key: a click
+        // into the field from row or card focus never lets Backspace complete a task.
+        snapTaskFocusToFilter()
+        // A held Backspace that empties the filter must not also leave the mode. The current event
+        // may be a non-key event (input method, dictation, a direct call from a native check).
+        return handleTaskKey(key, isRepeat: TaskKeyMap.isRepeat(NSApp.currentEvent))
     }
 
     /// Every task key in every focus: the session decides, then the view is rendered and the
@@ -1103,6 +1116,16 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
             onTaskAction?(action)
         }
         return true
+    }
+
+    /// Brings the session back to filter focus with its own Escape keys (card → rows → filter),
+    /// which never complete, reopen or leave anything.
+    private func snapTaskFocusToFilter() {
+        guard taskMode, var session = taskSession else { return }
+        for _ in 0..<2 where session.focus != .filter {
+            _ = session.handle(.escape, isRepeat: false)
+        }
+        taskSession = session
     }
 
     private func deleteTask(_ id: UUID) {
@@ -1138,12 +1161,11 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
             : session.view == .open ? "No open tasks." : "No done tasks."
 
         let finishWord = session.view == .open ? "Done" : "Reopen"
-        let otherViewCount = session.view == .open ? session.doneCount : session.openCount
         hint.stringValue = taskProblem != nil ? "Esc Back"
             : cardTask != nil ? "⌫ \(finishWord)  ·  Esc Back"
             : session.focus == .rows ? "↩ Open  ·  ⌫ \(finishWord)  ·  Esc Filter"
             : !results.isEmpty || !session.filter.isEmpty ? Self.taskFilterHint
-            : otherViewCount > 0 ? "Tab Open/Done  ·  Esc Back" : "Esc Back"
+            : "Esc Back"
         hint.textColor = .secondaryLabelColor
 
         let responder: NSResponder = cardTask != nil ? taskCard : session.focus == .rows ? table : field

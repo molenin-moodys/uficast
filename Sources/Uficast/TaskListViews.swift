@@ -18,11 +18,18 @@ enum TaskKeyMap {
         }
     }
 
+    /// Key auto-repeat of the event. False for any non-key event (mouse, system, app-defined),
+    /// because reading `isARepeat` on those raises an exception.
+    static func isRepeat(_ event: NSEvent?) -> Bool {
+        guard let event, event.type == .keyDown || event.type == .keyUp else { return false }
+        return event.isARepeat
+    }
+
     /// Forwards a key to `onKey`. True when the event is consumed: a handled task key, or any plain
     /// press while the view is in task mode, because typing does nothing in row and card focus.
     static func forward(_ event: NSEvent, to onKey: ((TaskKey, Bool) -> Bool)?) -> Bool {
         guard let onKey else { return false }
-        if let key = key(for: event), onKey(key, event.isARepeat) { return true }
+        if let key = key(for: event), onKey(key, isRepeat(event)) { return true }
         return !event.modifierFlags.contains(.command)
     }
 }
