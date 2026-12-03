@@ -175,10 +175,11 @@ public actor TaskEnricher {
         queue.removeAll()
         let stopped = worker
         worker = nil
+        // Set before the await: an enqueue that runs while runner.cancel() is suspended must wait
+        // for the stopped worker, so two runs never overlap.
+        stoppedWorker = stopped ?? stoppedWorker
         stopped?.cancel()
         await runner.cancel()
-        // A task enqueued after this call waits for the stopped worker, so two runs never overlap.
-        stoppedWorker = stopped ?? stoppedWorker
     }
 
     private func drain(generation current: Int, after predecessor: Task<Void, Never>?) async {

@@ -46,11 +46,24 @@ private actor FakeRunner: AITextRunning {
     private(set) var cancelCount = 0
     private var active = 0
     private var gated = false
+    private var holdNextRun = false
+    private var cancelGated = false
+    private var cancelWaiter: CheckedContinuation<Void, Never>?
     private var waiter: CheckedContinuation<String, Error>?
     private var results: [Result<String, Error>] = []
     private let fallback = #"{"title": "Fallback", "due": null}"#
 
     func gate() { gated = true }
+    /// Only the next run waits for `release` or `cancel`; later runs answer at once.
+    func holdNext() { holdNextRun = true }
+    /// `cancel()` stays suspended, with the held run still active, until `releaseCancel`.
+    func gateCancel() { cancelGated = true }
+
+    func releaseCancel() {
+        cancelGated = false
+        cancelWaiter?.resume()
+        cancelWaiter = nil
+    }
     func queue(_ result: Result<String, Error>) { results.append(result) }
 
     func release(_ answer: String) {
@@ -63,15 +76,19 @@ private actor FakeRunner: AITextRunning {
         active += 1
         maximumActive = max(maximumActive, active)
         defer { active -= 1 }
-        if gated {
+        if gated || holdNextRun {
+            holdNextRun = false
             return try await withCheckedThrowingContinuation { waiter = $0 }
         }
         await Task.yield()
         return try (results.isEmpty ? .success(fallback) : results.removeFirst()).get()
     }
 
-    func cancel() {
+    func cancel() async {
         cancelCount += 1
+        if cancelGated {
+            await withCheckedContinuation { cancelWaiter = $0 }
+        }
         waiter?.resume(throwing: AITextError.cancelled)
         waiter = nil
     }
@@ -339,4 +356,28 @@ private func isSettled(_ id: UUID, in store: TaskStore) async -> Bool {
     await enricher.enqueue(second.id)
     #expect(await waitUntil { await isSettled(second.id, in: store) })
     #expect(await runner.calls.map(\.command) == ["first-command", "second-command"])
+}
+
+@Test func enqueueDuringCancelAllNeverOverlapsTheCancelledRun() async throws {
+    let store = try makeStore()
+    let runner = FakeRunner()
+    await runner.holdNext()
+    await runner.gateCancel()
+    let enricher = TaskEnricher(runner: runner, store: store, now: { fixedNow }, calendar: utcCalendar())
+    let first = try await store.add(text: "Report for Anna")
+    let second = try await store.add(text: "Call Bob")
+    await enricher.enqueue(first.id)
+    #expect(await waitUntil { await runner.calls.count == 1 })
+    let cancelling = Task { await enricher.cancelAll() }
+    #expect(await waitUntil { await runner.cancelCount == 1 })
+    // cancelAll is suspended inside runner.cancel(); the first run is still active.
+    await enricher.enqueue(second.id)
+    try await Task.sleep(for: .milliseconds(20))
+    await runner.releaseCancel()
+    await cancelling.value
+    #expect(await waitUntil { await isSettled(second.id, in: store) })
+    #expect(await runner.maximumActive == 1)
+    #expect(await runner.calls.count == 2)
+    #expect(await enrichment(of: first.id, in: store) == .pending)
+    #expect(await enrichment(of: second.id, in: store) == .done)
 }
