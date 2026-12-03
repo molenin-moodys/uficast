@@ -217,6 +217,26 @@ Remove the macOS Services entry point (nested event loop, replace mode, `NSServi
 
 Rearrange Settings → General into two columns of cards with one-row settings, ⓘ popovers for long explanations, a slim top bar and a footer with Recent Runs, so it fits the window without scrolling. Keep every control's behavior. Validate with light/dark offscreen previews (including a very small window), the existing native checks that host the Settings view, core tests and a release build. The owner's hands-on look is required.
 
+## Stage 6t — Tasks and widgets (owner addition)
+
+Track the owner's promises: `t` + Tab adds a task, `tt` + Tab lists tasks by urgency, the owner's AI command adds a short title and due date in the background, and two small read-only desktop widgets show the most urgent open tasks. See REQUIREMENTS "Tasks and widgets", ARCHITECTURE "Tasks and widgets (Stage 6t)", the design `docs/superpowers/specs/2026-12-03-tasks-design.md` and the plan `docs/superpowers/plans/2026-12-03-tasks-widgets.md`.
+
+Eleven tasks, each reviewed:
+
+1. `TaskItem`, urgency order, deadline and due labels.
+2. `TaskStore` actor (atomic write, backup, refuses unreadable or newer files, interrupted handling).
+3. `TaskEnricher` (strict AI answer parser, FIFO queue with its own runner).
+4. `TaskSnapshot` and `TaskSnapshotPublisher`.
+5. Configurable `TaskAliases`, `BuiltInCommand.tasks`/`.addTask`, the `.task` row kind.
+6. `TaskListSession` state machine.
+7. The WidgetKit extension and its `swiftc` build, embed and sign step.
+8. Launcher task mode (list, card, Done view, mouse-only delete).
+9. AppController wiring, `TaskCoordinator`, `--verify-tasks` and the previews.
+10. Settings Tasks card.
+11. Documentation, deploy and cleanup.
+
+Validate with core tests, `--verify-tasks`, `--verify-task-settings`, the staged build with strict deep signature verification and the widget extension registered with `pluginkit`. The widget in the gallery, a placed widget across deploys, refresh timing, the physical key flow and a real AI call need the owner's observation (MANUAL_TESTS "Tasks and widgets"). Status: implemented on main and deployed on December 3, 2026; manual acceptance pending.
+
 ## Stage 7 — Daily-use verification and source-build handoff
 
 Tasks:

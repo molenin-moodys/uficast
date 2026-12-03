@@ -12,6 +12,7 @@ Uficast includes a Day-O-style clock and native calendar in its single menu-bar 
 - **Wrong-layout search** for U.S./Russian keyboards: type `сркщьу` to find Chrome without changing layouts.
 - **Calculator**: type a formula such as `24*3+10` or `200+10%` and Enter copies the result. Past calculations appear below as you type or after `calc`, and an unfinished formula is still there when you reopen the launcher.
 - **GitHub pull requests**: type `gh`, press Tab, type to filter your open pull requests by title, and press Enter to open one in the browser. It uses the GitHub CLI (`gh`) that is already installed and signed in; Uficast stores no GitHub credentials and no pull request data.
+- **Tasks and desktop widgets**: type `t`, press Tab, write a promise and press Enter; type `tt`, press Tab to list tasks by urgency. Your AI command adds a short title and a due date in the background, and two small desktop widgets show the most urgent open tasks.
 - **Script folders** to discover local shell, Python and AppleScript commands, including Raycast title/argument headers.
 - **Web links**: a command can be just a web address, optionally with `{argument}` for a search such as `g` + a query; it opens in the default browser.
 - **Local scripts** using shell, AppleScript or another configured interpreter. Pass one unchanged text argument and optionally open a generated URL.
@@ -26,19 +27,31 @@ No Accessibility or Input Monitoring access is required. The interface is Englis
 
 ## Screenshots
 
-Refreshed November 23, 2026. These are actual native app views rendered offscreen with demonstration data: standard macOS apps, a generic script, fictional pull requests and a sample translation. The aliases, shortcut, repositories and text are examples. Personal configuration and the desktop are not captured; no script, GitHub CLI or AI command runs to produce these images.
+Refreshed November 23, 2026; the General capture and the three Tasks captures were added on December 3, 2026. These are actual native app views rendered offscreen with demonstration data: standard macOS apps, a generic script, fictional pull requests, fictional tasks and a sample translation. The aliases, shortcut, repositories and text are examples. Personal configuration and the desktop are not captured; no script, GitHub CLI or AI command runs to produce these images. The desktop widgets are not captured; their look is recorded in the design document.
 
 **Launcher** — standard apps, aliases and keyboard navigation.
 
 ![Launcher showing Calculator, Calendar, Notes, Safari and Terminal](docs/screenshots/launcher.png)
 
-**General** — launcher shortcut, clock, Keep Awake, keyboard and AI settings in one window.
+**General** — launcher shortcut, clock, Keep Awake, keyboard, AI and Tasks alias settings in one window. The Tasks card at the bottom left holds the two task aliases.
 
 ![General settings with two columns of compact cards](docs/screenshots/general.png)
 
 **GitHub pull requests** — `gh` → Tab, filter by title, Enter to open. Repositories and pull requests below are fictional.
 
 ![GitHub pull request list with full-width titles, repository subtitles and a draft](docs/screenshots/pull-requests.png)
+
+**Tasks** — `tt` → Tab lists open tasks by urgency. The tasks below are fictional.
+
+![Task list with five open tasks, one overdue in red](docs/screenshots/tasks.png)
+
+**Done tasks** — Tab switches to the Done view; Backspace reopens, and only a mouse click on × deletes.
+
+![Done view with two completed tasks and delete buttons](docs/screenshots/tasks-done.png)
+
+**Task card** — Enter on a row shows the full text, due date and the AI step status.
+
+![Task card with full text, due date and creation date](docs/screenshots/tasks-card.png)
 
 **Calculator** — a live result with saved calculations below it; Enter copies the selected result.
 
@@ -131,7 +144,7 @@ Apple's [standard Mac shortcuts](https://support.apple.com/en-us/102650) use Cmd
 
 ## Settings and aliases
 
-**Settings → General** fits one window without scrolling: two columns of cards (Launcher, Menu Bar Clock, Power & Keyboard, AI Text, Application Folders, Configuration). Most settings are a single row, and the longer explanations are behind the ⓘ buttons. It scrolls only if the window is made very small.
+**Settings → General** fits one window without scrolling: two columns of cards (Launcher, Menu Bar Clock, Power & Keyboard, Tasks, AI Text, Application Folders, Configuration). Most settings are a single row, and the longer explanations are behind the ⓘ buttons. It scrolls only if the window is made very small.
 
 In **Settings… → Commands**, double-click an **Alias** cell (or the alias in the inspector), type a value and press **Enter** to save. **Escape** cancels without saving; click **×** to remove an assigned alias. Invalid or duplicate aliases keep the draft open and show an error. Enabled controls visibility in launcher search. Exact aliases always outrank name/fuzzy matches; enabled commands cannot share an alias. General includes **Start at login** in the Launcher card, plus clock, Keep Awake, Caps Lock, application folders, refresh, import/export and backup recovery.
 
@@ -164,6 +177,20 @@ The **Recent Runs** button in the Settings footer shows active commands, Cancel 
 Install the [GitHub CLI](https://cli.github.com/) and sign in once (`brew install gh`, then `gh auth login`). In the launcher, type `gh` and press Tab (or Enter): Uficast lists your open pull requests across all repositories, newest first (each row shows the title over the full width with `org/repo #412` below it). Type to filter by title, use Up/Down to select and press Enter to open the pull request in your default browser. Esc, or Backspace in an empty filter, returns to the normal search. Typing `gh` ranks the command first (the alias matches exactly); `g` alone does not match it by alias (it may still appear among the matches by its name, ordered by how often you use each entry). An alias `gh` that you define yourself wins over the built-in command.
 
 The list is loaded by running `gh` the first time, kept in memory for 5 minutes and then loaded again on the next entry; a failure is shown in the launcher and re-entering the mode retries. Limits: the 100 newest open pull requests, `gh`'s default host only (a `GH_HOST` set in a terminal profile is not seen by a GUI app), and `gh` must be on the app's `PATH` or in `/opt/homebrew/bin`, `/usr/local/bin` or the system directories (a `gh` that only a terminal profile adds, such as `~/.local/bin`, counts as not installed). Pull requests in organizations that require SSO authorization of the `gh` token may be missing. No new permission is requested.
+
+## Tasks and widgets
+
+Write down your own promises and keep the most urgent ones visible.
+
+- **Add.** Type `t` and press Tab (or Enter), write the task as free text (for example "send Anna the report by Friday 3pm") and press Enter. The task is saved at once and the launcher closes. A due date is always set: 7 days after creation by default, date only.
+- **AI title and due date.** After saving, the AI command from **General → AI Text** (the one used for Rewrite) runs in the background through its own runner, one task at a time. It adds a short title and, if the text states a deadline, a due date. If it is missing, slow or answers badly, the task keeps its text (the first line is the title) and the default date; the card shows the reason, and nothing is retried. A task still being processed when Uficast quits shows "Interrupted" on the next start.
+- **List.** Type `tt` and press Tab (or Enter). Open tasks are listed most urgent first (overdue ones in red). Type to filter by title or text (U.S./Russian wrong-layout search included). **Down** moves to the rows, **Esc** returns to typing, **Tab** (while typing) switches between Open and Done, and Esc while typing leaves the mode. In the rows: **Up/Down** select, **Enter** opens the task card, **Backspace** or **Delete** completes the selected task. The card shows the full text, the due date ("default" when it was not set from the text), the creation date and the AI step; Backspace or Delete completes the task and Esc returns to the list.
+- **Done.** Completed tasks stay in the Done view, newest first. Backspace or Delete there reopens the selected task. A task is deleted only by a mouse click on its × button; no key deletes a task. Holding a key down acts only once.
+- **Aliases.** `tt` and `t` are the defaults and are editable in **Settings → General → Tasks** (Enter saves, Escape discards, × restores the default). An alias must be non-empty, contain no spaces and differ from the other one. Both match exactly only, and an app or script alias with the same text wins.
+- **Widgets.** Add **Tasks 1–4** and **Tasks 5–8** from the widget gallery (Edit Widgets, search for Uficast Tasks). Each is a small, read-only widget showing four open tasks by urgency: a ring, the title (up to two lines) and the days left (`1d`, `0d` today, `-2d` overdue in red, `99d+` at most). Two widgets with different content can sit side by side, for example on a second monitor. A widget cannot add or close tasks; clicking it opens Uficast. Without a snapshot "Tasks 1–4" shows "Open Uficast" and "Tasks 5–8" shows nothing.
+- **Data and privacy.** Tasks are stored as plain JSON in `~/Library/Application Support/Uficast/tasks.json` (with a backup, written atomically; an unreadable or newer file is never overwritten and adding is refused with a message). The task text goes only to your configured AI command. The widget reads a separate small snapshot (`Uficast/Widget/tasks-snapshot.json`: display titles, due day, at most 8 rows, no done tasks, no full texts) through a sandbox exception limited to that folder. No Accessibility, Input Monitoring or App Group is needed.
+
+The widget is built by `scripts/build.sh` as an app extension inside the bundle and is signed before the app. Whether a placed widget survives a deploy is still to be observed; see [MANUAL_TESTS](docs/MANUAL_TESTS.md).
 
 ## Calculator
 
@@ -204,6 +231,9 @@ dist/Uficast.app/Contents/MacOS/Uficast --preview-settings .build/previews/gener
 dist/Uficast.app/Contents/MacOS/Uficast --preview-launcher .build/previews/calculator.png --calculation
 dist/Uficast.app/Contents/MacOS/Uficast --preview-launcher .build/previews/pull-requests.png --pull-requests
 dist/Uficast.app/Contents/MacOS/Uficast --preview-ai-text .build/previews/ai-text.png --dark
+dist/Uficast.app/Contents/MacOS/Uficast --preview-launcher .build/previews/tasks.png --tasks
+dist/Uficast.app/Contents/MacOS/Uficast --preview-launcher .build/previews/tasks-done.png --tasks-done
+dist/Uficast.app/Contents/MacOS/Uficast --preview-launcher .build/previews/tasks-card.png --tasks-card
 ```
 
 Regenerate the README images from these public fixtures:

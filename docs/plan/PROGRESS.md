@@ -1,10 +1,10 @@
 # Progress and handoff
 
-Last updated: November 23, 2026 (America/Los_Angeles).
+Last updated: December 3, 2026 (America/Los_Angeles).
 
 ## Current state
 
-Requested personal-use features through Stage 6s are implemented on main. GitHub source checkpoint **b83e24f** was fetched and fast-forwarded into this checkout; the release app has been rebuilt, normally quit, replaced and reopened. README now includes eight fresh native fixture captures. Mandatory: no Accessibility or Input Monitoring requirement/request; Carbon handles Cmd+Space by default and owner-configured alternatives. English UI and repository documents. Remaining hands-on acceptance and the newly observed debug test-runtime failure are recorded below; older checkpoint evidence remains historical.
+Requested personal-use features through Stage 6t (Tasks and desktop widgets, December 3, 2026) are implemented on main and deployed to the owner's bundle; the widget has not yet been placed or observed on a real desktop. GitHub source checkpoint **b83e24f** was fetched and fast-forwarded into this checkout; the release app has been rebuilt, normally quit, replaced and reopened. README now includes eight fresh native fixture captures. Mandatory: no Accessibility or Input Monitoring requirement/request; Carbon handles Cmd+Space by default and owner-configured alternatives. English UI and repository documents. Remaining hands-on acceptance and the newly observed debug test-runtime failure are recorded below; older checkpoint evidence remains historical.
 
 | Stage | State | Evidence / remaining work |
 | --- | --- | --- |
@@ -30,7 +30,8 @@ Requested personal-use features through Stage 6s are implemented on main. GitHub
 | 6q — Shortcuts instead of Services | Implemented on main; file import failed, replaced by guided manual steps; owner reported it works | 107 core tests and `--verify-ai-text` pass. Shortcuts refused the generated file as unsigned. The owner built the shortcut by hand and it works from Cmd+Ctrl+Shift+R (Ctrl+Cmd+R did nothing). Selection input in each app and Electron apps are not individually reported. |
 | 6r — Compact settings | Implemented on main; installed locally; owner look pending | 107 core tests and all native checks pass; light/dark previews inspected. Hands-on use not yet reported. |
 | 6s — GitHub pull requests | Implemented on main; manual acceptance pending | 136 core tests and `--verify-pull-requests` pass (fake `gh`, fake clock, fixtures). A real `gh` run, the browser opening and the physical Tab/Enter flow are not yet observed. |
-| 7 — Daily-use handoff | Partial | README refreshed November 23 with eight native demonstration captures and update instructions. Current release build/signature, 136 release core tests and native PR/calculator/AI checks pass. Debug fixture runtime crash and hands-on acceptance gaps remain open. |
+| 6t — Tasks and widgets | Implemented on main and deployed December 3, 2026; manual acceptance pending | 250 core tests pass; staged `--verify-tasks`, `--verify-task-settings` and five other native checks print PASS; strict deep signature verification is silent on the staged and installed bundle. The widget in the gallery and on the desktop, its survival across a deploy, the physical key flow, a real AI call and live Settings use are not yet observed. |
+| 7 — Daily-use handoff | Partial | README refreshed November 23 with eight native demonstration captures and update instructions, and on December 3 with the Tasks section and three more captures. The November 23 evidence (release build/signature, 136 release core tests, native PR/calculator/AI checks) is historical; the latest full core run is 250 tests (Stage 6t). Debug fixture runtime crash and hands-on acceptance gaps remain open. |
 
 ## Implementation map
 
@@ -61,6 +62,7 @@ Requested personal-use features through Stage 6s are implemented on main. GitHub
 - Owner's real script/environment and full paste → script → browser flow; Automation consent across ad-hoc rebuilds.
 - Actual relogin at the stable app path, multiple physical keyboards/reconnect/wake, preservation under external mapping changes and perceived switching latency.
 - Real timed/indefinite idle-sleep prevention, expiry and stop (fake-backend tests are not sleep acceptance).
+- Tasks and widgets (Stage 6t, none observed yet): the widget in the gallery on the real bundle and placed on the desktop, survival of a placed widget across a deploy, the physical key flow and held Backspace, a real mouse click on the Done x, a real AI call (title length, Russian deadlines, failure text, "Interrupted" after a quit), live use of the Settings Tasks card, midnight and timed-deadline refresh, and rendering on the second monitor. See `docs/MANUAL_TESTS.md` "Tasks and widgets".
 - Other Macs, Intel and older macOS versions have not been tested.
 
 ## README and repository delivery
@@ -425,3 +427,36 @@ Actual checks:
 - Not observed: the real flow in the installed app (Add Link…, Tab, typing, Enter, the browser opening, a refused address, Edit/Delete). No automated check covers `openLink` or the editor; follow "Web link commands" in `docs/MANUAL_TESTS.md`. No screenshot was taken and the README images were not regenerated.
 - **Exact next step:** the owner runs the "Web link commands" items in `docs/MANUAL_TESTS.md`, then the earlier open manual checks.
 
+## Stage 6t: Tasks and widgets (December 3, 2026)
+
+- Owner request: track the owner's own promises (`t` + Tab adds, `tt` + Tab lists), have the owner's AI command add a short title and due date in the background, and keep the most urgent tasks visible in two small read-only desktop widgets. Approved design `docs/superpowers/specs/2026-12-03-tasks-design.md` (the widget layout was chosen by the owner on a real spike widget); plan `docs/superpowers/plans/2026-12-03-tasks-widgets.md`. Requirements: REQUIREMENTS "Tasks and widgets"; architecture: ARCHITECTURE "Tasks and widgets (Stage 6t)"; stage: IMPLEMENTATION_PLAN "Stage 6t".
+- Built in eleven tasks on main: the task model and urgency order, the `TaskStore` actor, the `TaskEnricher` queue, the widget snapshot and publisher, configurable aliases and built-ins, the `TaskListSession` state machine, the WidgetKit extension with its `swiftc` build step, the launcher task mode, the AppController wiring with `--verify-tasks`, the Settings Tasks card, and this documentation and deploy task. Builder calls (Enter in filter focus opens the card, snapshot rows with `dueDay` and `overdueAfter`, Tab inert in row focus, kind B blank without a snapshot, "⌫ Reopen" in the Done view) are listed in REQUIREMENTS.
+- Review: each of Tasks 1-10 passed an independent review, with fix rounds on Tasks 3 (enqueue racing `cancelAll`), 6 (card selection across filter changes) and 8 (key-repeat check on non-key events and three smaller items). A final whole-branch review found no Critical or Important issues. One fix wave followed (widget timeline entries at midnight and at overdue instants, an autoupdating calendar, a quit-time enricher stop), plus one boundary fix (the widget turns a row overdue from `now >= overdueAfter`).
+
+Checks actually performed (with `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`, the unresolved toolchain note above):
+
+- Core suite: **250 tests pass** (the baseline at the first task commit was 194; the table above recorded 136 for the previous project state; no other history is claimed). The staged build succeeded and `codesign --verify --strict --deep` was silent on the staged bundle and on the installed bundle.
+- The staged bundle's `--verify-tasks`, `--verify-task-settings`, `--verify-pull-requests`, `--verify-script-feedback`, `--verify-calculator`, `--verify-alias-editor` and `--verify-usage-order` each printed PASS.
+- Deploy on December 3, 2026 in the project order: staged build, normal quit (the old process exited within a second), `ditto` over the owner's bundle (path in `local/build.env`), strict verify, reopen. The new app started and wrote an empty `Widget/tasks-snapshot.json`. After `lsregister -f`, `pluginkit -m -p com.apple.widgetkit-extension` lists `dev.ufian.Uficast.TasksWidget(0.1.0)`. The spike app, its registration and its two test files were removed.
+
+Not observed (pending manual checks, none recorded as passed):
+
+- The widget in the gallery on the real bundle, and placed on the desktop.
+- Survival of a placed widget across a deploy (the spike only proved in-place updates when re-signing at a fixed path under `/tmp`). If it fails, the fallback is `lsregister -f` and `pluginkit -a` in the deploy steps.
+- The physical key flow and held Backspace; the real mouse click on the Done x.
+- A real AI call (title, Russian deadlines, failure text on the card, "Interrupted" after a quit).
+- Live use of the Settings Tasks card (Return, Escape, x, validation message, effect without restart).
+- Refresh at midnight and at a timed deadline; rendering of both widgets on the second monitor with four two-line titles, `99d+` and `-99d`.
+
+Known minor items accepted after review (none fixed):
+
+- An alias that equals `cafe`, `decafe` or `gh` is not rejected; the app or script rule and exact-match ranking decide, so choosing `cafe` as a task alias would open Tasks.
+- Native verification probes live inside `LauncherPanelController`, which is now about 1,600 lines; moving the task mode and the probes into extension files is deferred.
+- "Tasks 5–8" shows nothing without a snapshot (only "Tasks 1–4" shows "Open Uficast").
+- The launcher's overdue test for a timed task is strict at the exact deadline instant, while the widget turns red at `>=`.
+- A corrupt `tasks.json` leaves the last widget snapshot in place by design.
+- Smaller items are in the review ledger (for example a held Escape/Backspace repeat carried across a mode boundary, and a load problem not shown if the list is opened before the first load).
+
+The owner's CLAUDE.md was not edited. A proposed Tasks bullet is handed to the owner separately.
+
+**Exact next step:** the owner performs the manual checks in `docs/MANUAL_TESTS.md` "Tasks and widgets", starting with placing "Tasks 1–4" from the widget gallery and adding two fictional tasks, and deletes the old "Spike" widgets if any remain placed on the desktop. Record the results here. The earlier open manual checks stay open.

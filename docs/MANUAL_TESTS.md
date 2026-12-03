@@ -135,3 +135,21 @@ Owner-led. Quit Uficast normally before installing the build. The not-installed 
 4. Try to save an address `ftp://x`, `https://{argument}.example.com/` or a template with the option on but no `{argument}`. Each must be refused with a message and nothing saved.
 5. In the history row of Settings → General, recent runs show only `Search: opened.`, never the address or the typed text.
 6. Edit and Delete work for a link; disabling it hides it from the launcher.
+
+## Tasks and widgets
+
+Owner-led. None of these items has been performed yet; the native `--verify-tasks` and `--verify-task-settings` checks use fakes and do not prove any of them. Use fictional tasks only and quit Uficast normally before installing a build.
+
+- [ ] Placement: open the widget gallery on the real installed bundle and find "Tasks 1–4" and "Tasks 5–8" (Uficast Tasks). Place "Tasks 1–4" on the desktop first, then add two fictional tasks and confirm they appear.
+- [ ] Flow with physical keys: `t` Tab, type a task, Enter (the launcher closes at once). `tt` Tab: the task is listed. Down selects a row, Enter opens the card (full text, due label with "(default)", created date, enrichment line), Esc returns to the same row. Type to filter, Tab switches Open/Done, Esc leaves the mode.
+- [ ] Complete and reopen: Backspace and forward Delete complete a task in the list and in the card; the next row (or the previous one if last) is selected. In the Done view the same keys reopen it. Hint lines match the mode ("⌫ Reopen" in Done).
+- [ ] Held Backspace: hold Backspace in row focus and in the card; at most one task changes. An empty list does nothing.
+- [ ] Mouse delete: click the x on a Done row with the real mouse; the task is deleted. The x does not appear on Open rows and is not reachable by keyboard; no key deletes a task.
+- [ ] Deploy survival: with a widget placed, deploy a new build in the project order (staged build, normal quit, copy over the owner's bundle, open). The placed widget must stay and keep its rows. If it vanishes or goes blank, record it and try `lsregister -f` and `pluginkit -a` on the installed bundle (see ARCHITECTURE "Tasks and widgets").
+- [ ] Refresh timing: add a task and watch how soon the widget updates; leave it across local midnight and check that the days-left labels change; add a task with a deadline a few minutes ahead (a time of day in the text, with the AI command working) and check that its row turns red at the deadline.
+- [ ] Second monitor: place both widgets on the second monitor. Four tasks with two-line titles (about 40 characters) fit without clipping in both; a task more than 99 days ahead shows `99d+` and one more than 99 days overdue shows `-99d`.
+- [ ] Empty and "Open Uficast" states: with no tasks the widgets are empty. With the snapshot file removed or unreadable (quit the app first, restore it afterwards), "Tasks 1–4" shows "Open Uficast" and "Tasks 5–8" shows nothing.
+- [ ] Real AI call: with the real command configured, add a task with a long text: the title is short (about 30 characters) and a stated deadline, including a Russian one such as "до пятницы", replaces the 7-day default. With a broken command (owner-initiated change in Settings, restore it afterwards), the task keeps its text and default date and the card shows the failure text. Add a task and quit Uficast during the run: after the next start the card shows "Interrupted" and nothing is retried.
+- [ ] Aliases in Settings → General → Tasks: double-click a field, type a new alias, Return saves; Escape discards; the x restores the default. Invalid input (empty, a space, both fields equal) shows the validation message and saves nothing. A saved alias takes effect in the launcher without a restart.
+- [ ] Corrupt `tasks.json`: quit Uficast, damage a copy of the file by hand (keep the original), start Uficast: `tt` shows the problem instead of tasks, `t` refuses to add with a visible message and the file is not overwritten. Restore the file and restart.
+- [ ] Keep Awake and other built-ins are unchanged: Tab and Enter on `t` and `tt` never change the caffeine state; `gh`, `cafe` and `decafe` still work.

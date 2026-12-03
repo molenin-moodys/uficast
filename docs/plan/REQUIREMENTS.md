@@ -195,3 +195,44 @@ Design: `docs/superpowers/specs/2026-11-20-github-pull-requests-design.md` (appr
 - General offers Date & Time Format and Show Icon. The calendar icon includes the current day. A zzz/cup indicator for the current Keep Awake state appears to its left in the same button; it stays visible when Show Icon hides the calendar. Implementation defaults: clock enabled, icon shown, format `EEE HH:mm:ss`, Monday-first Gregorian calendar with English labels; users may disable the clock to restore the cup/zzz button. Settings persist in the existing versioned configuration, with legacy files decoding defaults.
 - Seconds must follow system-second boundaries, rather than an arbitrary one-second interval starting at app launch. Recalculate the next tick from wall time each time and resynchronize on clock/time-zone changes and wake. Actual side-by-side visual timing remains a manual check.
 - The owner authorized read-only examination of installed Day-O for matching its design. No Day-O executable, artwork or other bundled asset is copied into the repository or needed at runtime.
+
+## Tasks and widgets (owner addition, December 3, 2026)
+
+Design: `docs/superpowers/specs/2026-12-03-tasks-design.md` (approved by the owner on December 3, 2026 after the widget layout was chosen on a real widget). Plan: `docs/superpowers/plans/2026-12-03-tasks-widgets.md`.
+
+Confirmed owner requirements:
+
+- The owner tracks their own promises. `tt` + Tab lists tasks; `t` + Tab adds one. Both aliases are configurable in Settings (defaults `tt` for the list and `t` for adding) and match exactly only, like `gh`; an app or script alias with the same text wins at search time.
+- Adding: type free text and press Enter. The task is saved at once and the launcher closes; saving never waits for the AI step.
+- The owner's AI command (the same one as Rewrite) adds a short title and a due date in the background. Every task has a due date: by default 7 days after creation, date-only. If the AI step fails, the task keeps its text and the default date.
+- The list is in urgency order (earliest due first, so overdue tasks come first) and is filterable by typing.
+- Keys in the list:
+  - Filter focus is the entry state. Typing edits the filter, Down moves to the rows, Esc leaves the mode, and Tab switches between the Open and the Done view (Tab works in filter focus only).
+  - Row focus: Up/Down select, Enter opens the task card, Backspace or forward Delete completes the selected task, Esc returns to the filter.
+  - Card: Backspace or Delete completes the task and returns to the list, Esc returns to the list.
+  - In the Done view, Backspace or Delete reopens the selected task instead.
+  - Key auto-repeat is ignored for Backspace/Delete, so a held key acts at most once.
+- Done tasks are kept in the Done view. They are deleted only by a mouse click on the x button of a Done row. No key deletes a task.
+- Two small read-only desktop widgets, "Tasks 1–4" and "Tasks 5–8", each showing four open tasks by urgency with a small ring, the title (up to two lines) and the days left. No header. Overdue is red. The layout was chosen by the owner on a real widget. At most two widgets are placed, with different content.
+- Widget data lives in its own folder, `Uficast/Widget/`, apart from `config.json` and `tasks.json`.
+- Settings → General has a Tasks card with the two aliases (Enter saves, Escape discards, x restores the default).
+
+Implementation defaults and builder calls (not individually confirmed by the owner):
+
+- Enter in filter focus opens the card of the selected task; Tab does nothing in row focus (press Esc first).
+- The snapshot rows carry `dueDay` and `overdueAfter`, so the widget derives the days left and the red state at render time.
+- Kind B ("Tasks 5–8") shows nothing when there is no snapshot, while kind A ("Tasks 1–4") shows "Open Uficast".
+- The Done-view hint says "⌫ Reopen".
+- Title at most 30 characters asked from the AI (60 accepted); a due date is accepted only between the start of the creation day and 5 years ahead; a task still pending at the next start becomes "Interrupted" and is not retried. Enrichment is one task at a time, in creation order, by its own runner (a Rewrite in flight is never cancelled by a task). The timeout is 60 seconds and there are no automatic retries.
+- Days-left label: `1d`, today `0d`, overdue `-2d`, capped at `99d+` and `-99d`. A date-only due is overdue only after the end of its local day.
+
+Privacy and permissions:
+
+- The task text goes only to the owner's configured AI command, through a separate runner and without retries, as for Rewrite. With the default command that is Claude through the owner's login.
+- `tasks.json` is plain JSON in the owner's Application Support folder. Only a minimal snapshot is written for the widget: display titles, the due day and the overdue instant, at most 8 open tasks, no done tasks, no full texts and no AI messages.
+- No task text is written to logs, history, usage counters, status messages or the exported configuration.
+- No new permission: no Accessibility or Input Monitoring and no App Group. The widget has the app sandbox plus one read-only home-relative exception limited to `Uficast/Widget/`.
+
+Out of scope: closing, adding or editing from a widget; editing text or due date after saving; retry of a failed AI step; reminders, notifications, recurring tasks, sync; widget configuration (App Intents), larger widget sizes and Lock Screen widgets; a configurable default period; editable aliases for `gh`/`cafe`/`decafe`.
+
+Acceptance: the widget in the gallery on the real bundle and on the desktop, its survival across a deploy, refresh at midnight and at a timed deadline, the physical key flow, the real mouse click on x, a real AI call and live Settings use are owner-led checks in `docs/MANUAL_TESTS.md`; they are not inferred from fixture tests.
