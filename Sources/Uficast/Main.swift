@@ -152,6 +152,19 @@ struct UficastMain {
             }
             return
         }
+        if CommandLine.arguments.contains("--verify-task-settings") {
+            let application = NSApplication.shared
+            application.setActivationPolicy(.prohibited)
+            application.finishLaunching()
+            do {
+                try TaskSettingsVerification.run()
+                print("PASS: task alias fields commit once per valid Return, refuse invalid or equal values, discard on Escape and send nil when both return to the defaults.")
+            } catch {
+                FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
+                exit(1)
+            }
+            return
+        }
         if CommandLine.arguments.contains("--verify-shortcut-recorder") {
             let application = NSApplication.shared
             application.setActivationPolicy(.prohibited)

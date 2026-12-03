@@ -46,6 +46,7 @@ final class SettingsModel: ObservableObject {
     @Published var hotkeyErrors: [String: String] = [:]
     var onSetLauncherHotkey: ((GlobalShortcut?) -> Void)?
     var onSetAICommand: ((String) -> Void)?
+    var onSetTaskAliases: ((TaskAliases?) -> Void)?
     var onSetAIHotkey: ((AITextAction, GlobalShortcut?) -> Void)?
     var onCreateShortcut: ((AITextAction) -> Void)?
     @Published var shortcutGuide: AITextAction?
@@ -342,6 +343,7 @@ private struct SettingsView: View {
                 launcherCard
                 MenuBarClockSettings(model: model)
                 powerCard
+                TaskSettings(model: model)
             }.frame(maxWidth: .infinity)
             VStack(spacing: 14) {
                 AITextSettings(model: model)

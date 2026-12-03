@@ -120,6 +120,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         settingsModel.onSetLoginItem = { [weak self] in self?.setLoginItem($0) }
         settingsModel.onSetLauncherHotkey = { [weak self] in self?.setLauncherHotkey($0) }
         settingsModel.onSetAICommand = { [weak self] in self?.setAICommand($0) }
+        settingsModel.onSetTaskAliases = { [weak self] in self?.setTaskAliases($0) }
         settingsModel.onSetAIHotkey = { [weak self] in self?.setAIHotkey($0, $1) }
         settingsModel.onCreateShortcut = { [weak self] in self?.createShortcut($0) }
         settingsModel.onBeginShortcutRecording = { [weak self] in self?.hotkey.stop() }
@@ -457,6 +458,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         guard !settingsModel.isBusy, !settingsModel.isReadOnly else { return }
         var config = settingsModel.configuration
         config.aiText.command = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard config != settingsModel.configuration else { return }
+        do { _ = try config.validated() } catch { settingsModel.status = error.localizedDescription; return }
+        saveConfiguration(config)
+    }
+
+    /// nil returns to the default aliases and the untouched file shape. The saved configuration goes
+    /// through `applyConfiguration`, which rebuilds the launcher entries with the new aliases.
+    private func setTaskAliases(_ aliases: TaskAliases?) {
+        guard !settingsModel.isBusy, !settingsModel.isReadOnly else { return }
+        var config = settingsModel.configuration
+        config.taskAliases = aliases
         guard config != settingsModel.configuration else { return }
         do { _ = try config.validated() } catch { settingsModel.status = error.localizedDescription; return }
         saveConfiguration(config)

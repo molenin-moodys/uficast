@@ -5,6 +5,7 @@ class SettingsWindow: NSWindow {
     private func cancelInlineEdit(in view: NSView?) -> Bool {
         guard let view else { return false }
         if let alias = view as? AliasEditorView, alias.isEditing { alias.cancelEditing(); return true }
+        if let field = view as? TaskAliasTextField, field.isEditing { field.cancelEditing(); return true }
         if let recorder = view as? ShortcutRecorderButton, recorder.isRecording { recorder.endRecording(); return true }
         for child in view.subviews where cancelInlineEdit(in: child) { return true }
         return false
