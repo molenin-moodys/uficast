@@ -303,6 +303,8 @@ private func isSettled(_ id: UUID, in store: TaskStore) async -> Bool {
     let runner = FakeRunner()
     await runner.gate()
     let enricher = TaskEnricher(runner: runner, store: store, now: { fixedNow }, calendar: utcCalendar())
+    let reported = ReportedMessages()
+    await enricher.setApplyFailureHandler { message in Task { await reported.append(message) } }
     let task = try await store.add(text: "Call Bob")
     await enricher.enqueue(task.id)
     #expect(await waitUntil { await runner.calls.count == 1 })
@@ -317,6 +319,15 @@ private func isSettled(_ id: UUID, in store: TaskStore) async -> Bool {
     try await Task.sleep(for: .milliseconds(20))
     #expect(await runner.calls.count == 1)
     #expect(try Data(contentsOf: file) == Data("not json".utf8))
+    #expect(await waitUntil { await reported.messages.count == 1 })
+    let messages = await reported.messages
+    #expect(messages.first?.hasPrefix("Tasks are unavailable") == true)
+    #expect(messages.allSatisfy { !$0.contains("Call Bob") })
+}
+
+private actor ReportedMessages {
+    var messages: [String] = []
+    func append(_ message: String) { messages.append(message) }
 }
 
 @Test func cancelAllStopsQueueAndLeavesPending() async throws {

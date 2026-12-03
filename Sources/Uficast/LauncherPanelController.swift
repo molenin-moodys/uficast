@@ -42,6 +42,9 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
     private var latestRunID: UUID?
     private var lastFailure: (command: ScriptCommand, argument: String?, message: String)?
     private var argumentCommand: ScriptCommand?
+    /// Changes whenever argument mode is entered or left, so a late completion can tell
+    /// whether the input it belongs to is still on screen.
+    private(set) var argumentRevision = 0
     private var previousQuery = ""
     private var pullRequestMode = false
     private var pullRequests: [PullRequest] = []
@@ -270,7 +273,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
     }
 
     func renderPreview(to url: URL, argumentMode: Bool, emptyArgument: Bool = false, failure: Bool = false,
-                       calculation: Bool = false, pullRequestList: Bool = false) throws {
+                       calculation: Bool = false, pullRequestList: Bool = false, tasks: TaskPreview? = nil) throws {
         field.stringValue = ""
         setEntries(ViewPreview.applications)
         if calculation {
@@ -299,6 +302,19 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
         if pullRequestList {
             // Reuse the real mode layout without presenting a window or running gh.
             configurePullRequests(cached: ViewPreview.pullRequests)
+        }
+        if let tasks {
+            // Fictional tasks at a fixed moment, so the due labels are stable; no store is read.
+            taskNow = { ViewPreview.taskNow }
+            taskCalendar = ViewPreview.taskCalendar
+            taskLocale = Locale(identifier: "en_US")
+            setEntries(ViewPreview.applications + BuiltInCommand.entries)
+            configureTasks(tasks: ViewPreview.tasks, problem: nil)
+            switch tasks {
+            case .open: break
+            case .done: _ = handleTaskKey(.tab, isRepeat: false)
+            case .card: _ = handleTaskKey(.enter, isRepeat: false)
+            }
         }
         guard let view = panel.contentView else { return }
         try ViewPreview.write(view, to: url)
@@ -694,6 +710,78 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
         }
     }
 
+    enum TaskPreview { case open, done, card }
+
+    // MARK: Task mode native check (`--verify-tasks`), development use only
+
+    struct TaskProbe {
+        var isVisible: Bool
+        var isTaskMode: Bool
+        var focus: TaskFocus?
+        var view: TaskView?
+        var field: String
+        var rows: [String]
+        var labels: [String]
+        var selectedRow: Int
+        var hint: String
+        var hintIsError: Bool
+        var emptyText: String?
+        var problem: String?
+        var counts: String
+        var token: String?
+        var argumentCommandID: String?
+        var argumentText: String
+        var card: (text: String, due: String, created: String, completed: String?, enrichment: String?)?
+        var responder: String
+    }
+
+    var taskProbe: TaskProbe {
+        let first = panel.firstResponder
+        let responder = first === taskCard ? "card" : first === table ? "table" : first === argumentInput ? "argument"
+            : (field.currentEditor() != nil && first === field.currentEditor()) || first === field ? "field" : "other"
+        return TaskProbe(
+            isVisible: panel.isVisible, isTaskMode: taskMode, focus: taskSession?.focus, view: taskSession?.view,
+            field: field.stringValue, rows: results.map(\.name), labels: results.map { $0.alias ?? "" },
+            selectedRow: table.selectedRow, hint: hint.stringValue, hintIsError: hint.textColor == .systemRed,
+            emptyText: emptyLabel.isHidden ? nil : emptyLabel.stringValue,
+            problem: failureBox.isHidden || failureLabel.isHidden ? nil : failureLabel.stringValue,
+            counts: taskCounts.isHidden ? "" : taskCounts.stringValue, token: token.isHidden ? nil : token.title,
+            argumentCommandID: argumentCommand?.id, argumentText: argumentInput.string,
+            card: taskCard.isHidden ? nil : taskCard.displayedText, responder: responder)
+    }
+
+    func probeType(_ text: String) {
+        field.stringValue = text
+        controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+    }
+
+    /// A key command in the search/filter field, as the field editor sends it.
+    @discardableResult
+    func probeFieldCommand(_ selector: Selector) -> Bool { control(field, textView: NSTextView(), doCommandBy: selector) }
+
+    /// A click into the filter field starts editing it.
+    func probeBeginFieldEditing() {
+        controlTextDidBeginEditing(Notification(name: NSControl.textDidBeginEditingNotification, object: field))
+    }
+
+    func probeTableKey(_ event: NSEvent) { table.keyDown(with: event) }
+    func probeCardKey(_ event: NSEvent) { taskCard.keyDown(with: event) }
+
+    func probeArgument(_ text: String) {
+        argumentInput.string = text
+        textDidChange(Notification(name: NSText.didChangeNotification, object: argumentInput))
+    }
+
+    @discardableResult
+    func probeArgumentCommand(_ selector: Selector) -> Bool { textView(argumentInput, doCommandBy: selector) }
+
+    /// The delete button and the label color of a task row as drawn.
+    func probeTaskRow(_ row: Int) -> (deleteButton: NSButton?, labelIsRed: Bool)? {
+        panel.contentView?.layoutSubtreeIfNeeded()
+        guard let cell = table.view(atColumn: 0, row: row, makeIfNecessary: true) as? EntryRow else { return nil }
+        return (cell.taskDeleteButton, cell.kindIsRed)
+    }
+
     /// Counts one use of an application or script; the next opening is ordered by it.
     func recordUse(_ id: String) {
         usage[id, default: UsageRecord()].record()
@@ -952,6 +1040,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
     }
 
     func enterArgument(_ command: ScriptCommand) {
+        argumentRevision += 1
         activeRunID = nil
         argumentInput.isEditable = true
         hideFailure()
@@ -1215,6 +1304,14 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
         return text
     }
 
+    /// True while the panel shows the argument input of `commandID` that was entered at `revision`.
+    func isShowingArgument(_ commandID: String, revision: Int) -> Bool {
+        panel.isVisible && argumentCommand?.id == commandID && argumentRevision == revision
+    }
+
+    /// True while the panel is visible in task-list mode.
+    var isShowingTasks: Bool { panel.isVisible && taskMode }
+
     func showInputError(_ message: String) {
         hint.stringValue = message
         hint.textColor = .systemRed
@@ -1282,6 +1379,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
     }
 
     private func clearArgument() {
+        if argumentCommand != nil { argumentRevision += 1 }
         activeRunID = nil
         latestRunID = nil
         lastFailure = nil
@@ -1387,6 +1485,8 @@ private final class EntryRow: NSTableCellView {
     private var usesSubtitleLayout = false
     private var kindTrailing: NSLayoutConstraint!
     private var deleteButton: TaskDeleteButton?
+    var taskDeleteButton: NSButton? { deleteButton }
+    var kindIsRed: Bool { kind.textColor == .systemRed }
     var hasLoadedIcon: Bool {
         icon.image?.representations.contains { $0 is NSBitmapImageRep && $0.pixelsWide == 64 && $0.pixelsHigh == 64 } ?? false
     }

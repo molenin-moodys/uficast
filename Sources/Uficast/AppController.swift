@@ -32,6 +32,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         panel: aiPanel, runner: AITextRunner(workingDirectory: FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Uficast/ai-workdir", isDirectory: true)))
     private lazy var settings = SettingsWindowController(model: settingsModel)
+    private static let supportDirectory = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/Uficast", isDirectory: true)
+    /// Its own AI runner: a shared one would cancel a Rewrite in flight, and the reverse.
+    private lazy var tasks = TaskCoordinator(
+        directory: Self.supportDirectory,
+        runner: AITextRunner(workingDirectory: Self.supportDirectory.appendingPathComponent("ai-workdir", isDirectory: true)),
+        launcher: launcher)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -83,7 +90,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         launcher.onCalculatorChange = { [weak self] state in self?.rememberCalculator(state) }
         launcher.onSelect = { [weak self] entry in self?.launch(entry) }
         launcher.onArgumentSelection = { [weak self] entry in self?.selectArgumentCommand(entry) }
-        launcher.onArgumentSubmit = { [weak self] id, argument in self?.runScript(id: id, argument: argument) }
+        launcher.onArgumentSubmit = { [weak self] id, argument in
+            guard let self, !self.tasks.submit(id: id, text: argument) else { return }
+            self.runScript(id: id, argument: argument)
+        }
+        tasks.onStatus = { [weak self] message in self?.settingsModel.lastActionStatus = message }
+        tasks.start()
         launcher.onOpenSettings = { [weak self] in self?.openSettings() }
         settingsModel.onSave = { [weak self] in self?.saveConfiguration($0) }
         settingsModel.onRefresh = { [weak self] in self?.catalog.refresh() }
@@ -160,7 +172,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         guard !isTerminating else { return .terminateLater }
         isTerminating = true
         devices.stop()
+        let stoppingTasks = tasks.stop()
         Task {
+            await stoppingTasks.value
             await scriptRunner.cancelAll()
             await pullRequestStore.cancel()
             await scriptRunner.waitUntilIdle()
@@ -290,13 +304,18 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
     private func launch(_ entry: LauncherEntry) {
         if entry.kind == .builtIn {
             guard let command = BuiltInCommand(entryID: entry.id) else { return }
-            if command == .pullRequests { openPullRequests(); return }
-            guard !settingsModel.isKeepAwakeBusy, !isTerminating else {
-                launcher.showInputError("Keep Awake is updating. Try again.")
-                return
+            switch BuiltInRoute(command) {
+            case .pullRequests: openPullRequests()
+            case .tasks: tasks.openList()
+            case .addTask: tasks.openAdd(alias: entry.alias ?? settingsModel.configuration.effectiveTaskAliases.add)
+            case .keepAwake(let enabled):
+                guard !settingsModel.isKeepAwakeBusy, !isTerminating else {
+                    launcher.showInputError("Keep Awake is updating. Try again.")
+                    return
+                }
+                launcher.dismiss()
+                changeKeepAwake(enabled: enabled)
             }
-            launcher.dismiss()
-            changeKeepAwake(enabled: command.keepsAwake)
             return
         }
         if entry.kind == .script || entry.kind == .link {
@@ -319,7 +338,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
 
     private func selectArgumentCommand(_ entry: LauncherEntry) {
         if entry.kind == .builtIn {
-            if BuiltInCommand(entryID: entry.id) == .pullRequests { openPullRequests() }
+            guard let command = BuiltInCommand(entryID: entry.id) else { return }
+            switch BuiltInRoute(command) {
+            case .pullRequests: openPullRequests()
+            case .tasks: tasks.openList()
+            case .addTask: tasks.openAdd(alias: entry.alias ?? settingsModel.configuration.effectiveTaskAliases.add)
+            // Tab on cafe/decafe does nothing; only Enter changes Keep Awake.
+            case .keepAwake: break
+            }
             return
         }
         guard let command = settingsModel.configuration.scripts.first(where: { $0.entry.id == entry.id && $0.isEnabled }),
@@ -500,7 +526,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
 
     private func updateEntries() {
         settingsModel.catalogEntries = catalog.entries
-        launcher.setEntries(settingsModel.configuration.entries(catalog: catalog.entries) + BuiltInCommand.entries,
+        let builtIns = BuiltInCommand.entries(taskAliases: settingsModel.configuration.effectiveTaskAliases)
+        launcher.setEntries(settingsModel.configuration.entries(catalog: catalog.entries) + builtIns,
                             refreshing: catalog.isRefreshing)
     }
 
@@ -509,6 +536,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuItemValidation
         settingsModel.configuration = configuration
         menuBarClock?.configure(configuration.menuBarClock)
         aiText.command = configuration.aiText.command
+        tasks.command = configuration.aiText.command
         var aiShortcuts: [AITextAction: GlobalShortcut] = [:]
         for action in AITextAction.allCases { aiShortcuts[action] = configuration.aiText.hotkey(for: action) }
         hotkey.configure(launcher: configuration.effectiveLauncherHotkey, ai: aiShortcuts,

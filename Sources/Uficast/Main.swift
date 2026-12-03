@@ -126,6 +126,19 @@ struct UficastMain {
             }
             return
         }
+        if CommandLine.arguments.contains("--verify-tasks") {
+            let application = NSApplication.shared
+            application.setActivationPolicy(.prohibited)
+            application.finishLaunching()
+            do {
+                try TaskVerification.run()
+                print("PASS: tasks add, refuse, list, filter, keys (repeat-safe), Done view, delete button, card, late updates, store problem, snapshot and built-in routing.")
+            } catch {
+                FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
+                exit(1)
+            }
+            return
+        }
         if CommandLine.arguments.contains("--verify-alias-editor") {
             let application = NSApplication.shared
             application.setActivationPolicy(.prohibited)
@@ -180,7 +193,10 @@ struct UficastMain {
                     try LauncherPanelController().renderPreview(to: path, argumentMode: CommandLine.arguments.contains("--argument"),
                         emptyArgument: CommandLine.arguments.contains("--empty-argument"), failure: CommandLine.arguments.contains("--failure"),
                         calculation: CommandLine.arguments.contains("--calculation"),
-                        pullRequestList: CommandLine.arguments.contains("--pull-requests"))
+                        pullRequestList: CommandLine.arguments.contains("--pull-requests"),
+                        tasks: CommandLine.arguments.contains("--tasks-card") ? .card
+                            : CommandLine.arguments.contains("--tasks-done") ? .done
+                            : CommandLine.arguments.contains("--tasks") ? .open : nil)
                 } else if CommandLine.arguments[flag] == "--preview-ai-text" {
                     try AITextPanelController().renderPreview(to: path)
                 } else {

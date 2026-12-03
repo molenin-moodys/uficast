@@ -148,6 +148,7 @@ public actor TaskEnricher {
     private var stoppedWorker: Task<Void, Never>?
     /// Bumped by `cancelAll`; a run that started before it never applies its result.
     private var generation = 0
+    private var applyFailureHandler: (@Sendable (String) -> Void)?
 
     public init(runner: any AITextRunning, store: TaskStore, now: @escaping @Sendable () -> Date = { Date() },
                 calendar: Calendar = .current, timeout: Double = 60) {
@@ -159,6 +160,10 @@ public actor TaskEnricher {
     }
 
     public func setCommand(_ command: String) { self.command = command }
+
+    /// Called when a result cannot be stored (for example the store became unavailable). The message
+    /// is the store error only, never the task text. The result is dropped and never retried.
+    public func setApplyFailureHandler(_ handler: (@Sendable (String) -> Void)?) { applyFailureHandler = handler }
 
     public func enqueue(_ id: UUID) {
         queue.append(id)
@@ -201,7 +206,9 @@ public actor TaskEnricher {
             outcome = .failure(String(error.localizedDescription.prefix(Self.messageLimit)))
         }
         guard current == generation, !Task.isCancelled else { return }
-        // The store may be unavailable or the task gone; the result is then simply dropped.
-        _ = try? await store.applyEnrichment(id: id, outcome: outcome)
+        // The store may be unavailable or the task gone; the result is then dropped and the
+        // store error (never the task text) is reported once.
+        do { _ = try await store.applyEnrichment(id: id, outcome: outcome) }
+        catch { applyFailureHandler?(error.localizedDescription) }
     }
 }

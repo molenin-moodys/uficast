@@ -15,4 +15,7 @@ mkdir -p docs/screenshots
 "$binary" --preview-settings docs/screenshots/general.png --general
 "$binary" --preview-launcher docs/screenshots/calculator.png --calculation
 "$binary" --preview-launcher docs/screenshots/pull-requests.png --pull-requests
+"$binary" --preview-launcher docs/screenshots/tasks.png --tasks
+"$binary" --preview-launcher docs/screenshots/tasks-done.png --tasks-done
+"$binary" --preview-launcher docs/screenshots/tasks-card.png --tasks-card
 "$binary" --preview-ai-text docs/screenshots/ai-text.png --dark
