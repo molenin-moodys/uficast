@@ -122,3 +122,57 @@ private func temporaryDirectory() throws -> URL {
         .filter { $0.hasPrefix("import ") || $0.hasPrefix("@testable import ") || $0.hasPrefix("@_exported import ") }
     #expect(imports == ["import Foundation"])
 }
+
+private func snapshot(overdue: [Date]) -> TaskSnapshot {
+    TaskSnapshot(generatedAt: now, tasks: overdue.enumerated().map {
+        TaskSnapshot.Row(title: "Row \($0.offset)", dueDay: day(0), overdueAfter: $0.element)
+    })
+}
+
+@Test func timelineStartsWithNowAndIncludesNextLocalMidnight() {
+    let dates = snapshot(overdue: []).timelineDates(now: now, calendar: utc, slice: 0..<4)
+    #expect(dates == [now, day(1)])
+    #expect(TaskSnapshot(generatedAt: now, tasks: []).timelineDates(now: now, calendar: utc, slice: 0..<4) == [now, day(1)])
+}
+
+@Test func timelineKeepsOnlyOverdueMomentsWithinTwentyFourHours() {
+    let soon = now.addingTimeInterval(3600)
+    let edge = now.addingTimeInterval(24 * 3600)
+    let result = snapshot(overdue: [now.addingTimeInterval(-60), now, soon, edge, edge.addingTimeInterval(1)])
+        .timelineDates(now: now, calendar: utc, slice: 0..<8)
+    #expect(result == [now, soon, day(1), edge])
+}
+
+@Test func timelineIsSortedDeduplicatedAndUsesOnlyTheSlice() {
+    let early = now.addingTimeInterval(600)
+    let late = now.addingTimeInterval(7200)
+    let other = now.addingTimeInterval(1800)
+    let rows = snapshot(overdue: [late, early, early, day(1), other])
+    #expect(rows.timelineDates(now: now, calendar: utc, slice: 0..<4) == [now, early, late, day(1)])
+    #expect(rows.timelineDates(now: now, calendar: utc, slice: 4..<8) == [now, other, day(1)])
+    #expect(rows.timelineDates(now: now, calendar: utc, slice: 8..<12) == [now, day(1)])
+}
+
+@Test func timelineIsCapped() {
+    let many = snapshot(overdue: (1...20).map { now.addingTimeInterval(Double($0) * 60) })
+    let result = many.timelineDates(now: now, calendar: utc, slice: 0..<20)
+    #expect(result.count == TaskSnapshot.maximumTimelineEntries)
+    #expect(result.first == now)
+    #expect(result == result.sorted())
+    #expect(many.timelineDates(now: now, calendar: utc, slice: 0..<20, maximum: 3).count == 3)
+}
+
+@Test func timelineMidnightFollowsDaylightSavingTime() {
+    var berlin = Calendar(identifier: .gregorian)
+    berlin.timeZone = TimeZone(identifier: "Europe/Berlin")!
+    // 2027-03-27 12:00 Berlin; the next day has only 23 hours.
+    let before = berlin.date(from: DateComponents(year: 2027, month: 3, day: 27, hour: 12))!
+    let midnight = TaskSnapshot.nextMidnight(after: before, calendar: berlin)!
+    #expect(berlin.dateComponents([.year, .month, .day, .hour, .minute], from: midnight)
+        == DateComponents(year: 2027, month: 3, day: 28, hour: 0, minute: 0))
+    let after = berlin.date(from: DateComponents(year: 2027, month: 3, day: 28, hour: 12))!
+    let next = TaskSnapshot.nextMidnight(after: after, calendar: berlin)!
+    #expect(next.timeIntervalSince(midnight) == 23 * 3600)
+    let dates = snapshot(overdue: []).timelineDates(now: before, calendar: berlin, slice: 0..<4)
+    #expect(dates == [before, midnight])
+}

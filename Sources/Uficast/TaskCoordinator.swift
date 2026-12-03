@@ -57,7 +57,7 @@ final class TaskCoordinator {
     private var publishing: Task<Void, Never>?
 
     init(directory: URL, runner: any AITextRunning, launcher: LauncherPanelController,
-         now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .current) {
+         now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .autoupdatingCurrent) {
         store = TaskStore(directory: directory, now: now, calendar: calendar)
         enricher = TaskEnricher(runner: runner, store: store, now: now, calendar: calendar)
         publisher = TaskSnapshotPublisher(directory: directory)
@@ -96,7 +96,7 @@ final class TaskCoordinator {
     func stop() -> Task<Void, Never> {
         isStopping = true
         let enricher = self.enricher
-        return Task { await enricher.cancelAll() }
+        return Task { await enricher.stop() }
     }
 
     /// Tab or Enter on Tasks. Uses the tasks already in memory, so there is no late result.
@@ -145,6 +145,8 @@ final class TaskCoordinator {
                 if launcher.isShowingArgument(Self.addCommandID, revision: revision) { launcher.dismiss(restoreFocus: false) }
                 guard !isStopping else { return }
                 await enricher.setCommand(command)
+                // stop() may have run while setCommand was suspended.
+                guard !isStopping else { return }
                 await enricher.enqueue(task.id)
             } catch {
                 onStatus("Could not add the task: \(error.localizedDescription)")

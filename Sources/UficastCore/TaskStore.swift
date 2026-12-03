@@ -45,7 +45,7 @@ public actor TaskStore {
         var tasks: [TaskItem]
     }
 
-    public init(directory: URL, now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .current) {
+    public init(directory: URL, now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .autoupdatingCurrent) {
         self.directory = directory
         self.now = now
         self.calendar = calendar

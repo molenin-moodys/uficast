@@ -32,6 +32,33 @@ public struct TaskSnapshot: Codable, Equatable, Sendable {
     }
 }
 
+extension TaskSnapshot {
+    public static let maximumTimelineEntries = 12
+
+    /// The next local midnight after `date`; nil only if the calendar cannot find one.
+    public static func nextMidnight(after date: Date, calendar: Calendar) -> Date? {
+        calendar.nextDate(after: date, matching: DateComponents(hour: 0, minute: 0, second: 0), matchingPolicy: .nextTime)
+    }
+
+    /// The moments the widget should render again without a new snapshot: now, the next local midnight
+    /// (days left change) and every overdue moment of the slice's rows within the next 24 hours.
+    /// Ascending, without duplicates, at most `maximum` dates; `now` is always first.
+    public func timelineDates(now: Date, calendar: Calendar, slice: Range<Int>,
+                              maximum: Int = TaskSnapshot.maximumTimelineEntries) -> [Date] {
+        let horizon = now.addingTimeInterval(24 * 3600)
+        var dates: Set<Date> = []
+        if let midnight = Self.nextMidnight(after: now, calendar: calendar) { dates.insert(midnight) }
+        if slice.lowerBound < tasks.count {
+            for row in tasks[slice.lowerBound..<min(slice.upperBound, tasks.count)]
+            where row.overdueAfter > now && row.overdueAfter <= horizon {
+                dates.insert(row.overdueAfter)
+            }
+        }
+        dates.remove(now)
+        return Array(([now] + dates.sorted()).prefix(max(maximum, 1)))
+    }
+}
+
 public enum WidgetDayLabel {
     /// `0d`, `1d`, `-2d`; `99d+` beyond 99 days and `-99d` below -99.
     public static func text(daysLeft: Int) -> String {

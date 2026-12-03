@@ -62,7 +62,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, NSTextFieldDele
     /// Deletes a done task after a mouse click on its × button.
     var onTaskDelete: ((UUID) -> Void)?
     var taskNow: () -> Date = { Date() }
-    var taskCalendar = Calendar.current
+    var taskCalendar = Calendar.autoupdatingCurrent
     var taskLocale = Locale.current
     /// Opens a pull request in the browser; the native check injects a fake.
     var openURL: (URL) -> Bool = { NSWorkspace.shared.open($0) }

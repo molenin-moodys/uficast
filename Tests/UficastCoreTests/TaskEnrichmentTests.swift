@@ -392,3 +392,21 @@ private actor ReportedMessages {
     #expect(await enrichment(of: first.id, in: store) == .pending)
     #expect(await enrichment(of: second.id, in: store) == .done)
 }
+
+@Test func enqueueAfterQuitStopStartsNoRunButAfterCancelAllStillRuns() async throws {
+    let store = try makeStore()
+    let runner = FakeRunner()
+    let enricher = TaskEnricher(runner: runner, store: store, now: { fixedNow }, calendar: utcCalendar())
+    let first = try await store.add(text: "Report for Anna")
+    await enricher.cancelAll()
+    await enricher.enqueue(first.id)
+    #expect(await waitUntil { await isSettled(first.id, in: store) })
+    #expect(await runner.calls.count == 1)
+
+    let second = try await store.add(text: "Call Bob")
+    await enricher.stop()
+    await enricher.enqueue(second.id)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(await runner.calls.count == 1)
+    #expect(await enrichment(of: second.id, in: store) == .pending)
+}

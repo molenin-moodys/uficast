@@ -28,11 +28,16 @@ struct TasksProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TasksEntry>) -> Void) {
         let now = Date()
-        let entry = TasksEntry(date: now, snapshot: Self.readSnapshot())
+        let snapshot = Self.readSnapshot()
         let calendar = Calendar.current
-        let midnight = calendar.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0, second: 0), matchingPolicy: .nextTime)
+        // The view computes days left and the overdue color from `entry.date`, so entries at midnight and
+        // at each overdue moment keep the rows right without a new snapshot.
+        let dates = snapshot?.timelineDates(now: now, calendar: calendar, slice: slice)
+            ?? [now] + (TaskSnapshot.nextMidnight(after: now, calendar: calendar).map { [$0] } ?? [])
+        let entries = dates.map { TasksEntry(date: $0, snapshot: snapshot) }
         let quarterHour = now.addingTimeInterval(15 * 60)
-        completion(Timeline(entries: [entry], policy: .after(min(quarterHour, midnight ?? quarterHour))))
+        let midnight = TaskSnapshot.nextMidnight(after: now, calendar: calendar) ?? quarterHour
+        completion(Timeline(entries: entries, policy: .after(min(quarterHour, midnight))))
     }
 
     /// The sandbox home is the extension container, so the real home comes from the user database.

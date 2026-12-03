@@ -148,10 +148,12 @@ public actor TaskEnricher {
     private var stoppedWorker: Task<Void, Never>?
     /// Bumped by `cancelAll`; a run that started before it never applies its result.
     private var generation = 0
+    /// Set by `stop()` at quit; `enqueue` then ignores every call.
+    private var stopped = false
     private var applyFailureHandler: (@Sendable (String) -> Void)?
 
     public init(runner: any AITextRunning, store: TaskStore, now: @escaping @Sendable () -> Date = { Date() },
-                calendar: Calendar = .current, timeout: Double = 60) {
+                calendar: Calendar = .autoupdatingCurrent, timeout: Double = 60) {
         self.runner = runner
         self.store = store
         self.now = now
@@ -166,6 +168,7 @@ public actor TaskEnricher {
     public func setApplyFailureHandler(_ handler: (@Sendable (String) -> Void)?) { applyFailureHandler = handler }
 
     public func enqueue(_ id: UUID) {
+        guard !stopped else { return }
         queue.append(id)
         guard worker == nil else { return }
         let current = generation
@@ -185,6 +188,12 @@ public actor TaskEnricher {
         stoppedWorker = stopped ?? stoppedWorker
         stopped?.cancel()
         await runner.cancel()
+    }
+
+    /// Quit-time variant of `cancelAll()`: afterwards `enqueue` never starts a run again.
+    public func stop() async {
+        stopped = true
+        await cancelAll()
     }
 
     private func drain(generation current: Int, after predecessor: Task<Void, Never>?) async {
