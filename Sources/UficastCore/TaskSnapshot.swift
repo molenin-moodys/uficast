@@ -19,6 +19,9 @@ public struct TaskSnapshot: Codable, Equatable, Sendable {
             self.dueDay = dueDay
             self.overdueAfter = overdueAfter
         }
+
+        /// True from the `overdueAfter` instant on, so the timeline entry dated exactly then already shows red.
+        public func isOverdue(at date: Date) -> Bool { date >= overdueAfter }
     }
 
     public var version: Int

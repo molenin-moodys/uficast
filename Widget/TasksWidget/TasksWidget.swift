@@ -86,7 +86,7 @@ struct TaskRowView: View {
     let row: TaskSnapshot.Row
     let now: Date
 
-    private var overdue: Bool { now > row.overdueAfter }
+    private var overdue: Bool { row.isOverdue(at: now) }
 
     private var label: String {
         let calendar = Calendar.current

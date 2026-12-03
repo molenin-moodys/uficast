@@ -176,3 +176,22 @@ private func snapshot(overdue: [Date]) -> TaskSnapshot {
     let dates = snapshot(overdue: []).timelineDates(now: before, calendar: berlin, slice: 0..<4)
     #expect(dates == [before, midnight])
 }
+
+@Test func rowTurnsOverdueExactlyAtTheBoundary() {
+    let boundary = now.addingTimeInterval(3600)
+    let row = TaskSnapshot.Row(title: "Call Bob", dueDay: day(0), overdueAfter: boundary)
+    #expect(!row.isOverdue(at: boundary.addingTimeInterval(-1)))
+    #expect(row.isOverdue(at: boundary))
+    #expect(row.isOverdue(at: boundary.addingTimeInterval(1)))
+}
+
+@Test func everyTimelineDateForAnOverdueMomentShowsTheRowOverdue() {
+    let moments = [now.addingTimeInterval(600), day(1), now.addingTimeInterval(20 * 3600)]
+    let source = snapshot(overdue: moments)
+    let dates = source.timelineDates(now: now, calendar: utc, slice: 0..<4)
+    for row in source.tasks {
+        #expect(dates.contains(row.overdueAfter))
+        #expect(row.isOverdue(at: row.overdueAfter))
+        #expect(!row.isOverdue(at: now))
+    }
+}
