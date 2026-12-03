@@ -77,13 +77,16 @@ public struct Configuration: Codable, Equatable, Sendable {
     /// nil keeps the default Command+Space and is not written to disk.
     public var launcherHotkey: GlobalShortcut?
     public var aiText = AITextPreferences()
+    /// nil keeps the default `tt`/`t` aliases and is not written to disk.
+    public var taskAliases: TaskAliases?
 
     public var effectiveLauncherHotkey: GlobalShortcut { launcherHotkey ?? .launcher }
+    public var effectiveTaskAliases: TaskAliases { taskAliases ?? .defaults }
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, applicationRoots, applications, scripts, scriptDirectories, capsLockToF19Enabled, menuBarClock, launcherHotkey, aiText
+        case schemaVersion, applicationRoots, applications, scripts, scriptDirectories, capsLockToF19Enabled, menuBarClock, launcherHotkey, aiText, taskAliases
     }
 
     public init(from decoder: Decoder) throws {
@@ -97,6 +100,7 @@ public struct Configuration: Codable, Equatable, Sendable {
         menuBarClock = try values.decodeIfPresent(MenuBarClockPreferences.self, forKey: .menuBarClock) ?? MenuBarClockPreferences()
         launcherHotkey = try values.decodeIfPresent(GlobalShortcut.self, forKey: .launcherHotkey)
         aiText = try values.decodeIfPresent(AITextPreferences.self, forKey: .aiText) ?? AITextPreferences()
+        taskAliases = try values.decodeIfPresent(TaskAliases.self, forKey: .taskAliases)
     }
 
     public static func fileURL(_ path: String) -> URL {
@@ -141,6 +145,7 @@ public struct Configuration: Codable, Equatable, Sendable {
         for path in scriptDirectories { try checkPath(path) }
         try launcherHotkey?.validate()
         try aiText.validate()
+        try taskAliases?.validate()
         var shortcuts: Set<UInt64> = [effectiveLauncherHotkey.signature]
         for action in AITextAction.allCases {
             if let hotkey = aiText.hotkey(for: action), !shortcuts.insert(hotkey.signature).inserted {

@@ -16,7 +16,7 @@ import UficastCore
     #expect(BuiltInCommand(entryID: "builtin:decaffeine")?.keepsAwake == false)
     #expect(BuiltInCommand(entryID: "app:caffeine") == nil)
     #expect(BuiltInCommand(entryID: "builtin:unknown") == nil)
-    #expect(Set(index.search("").map(\.id)).count == 4)
+    #expect(Set(index.search("").map(\.id)).count == 6)
 }
 
 @Test func userAliasCanOverrideBuiltInAbbreviationWithoutChangingConfiguration() throws {
