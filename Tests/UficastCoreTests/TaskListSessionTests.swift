@@ -287,10 +287,13 @@ private func ids(_ session: TaskListSession) -> [UUID] { session.rows.map(\.id) 
     _ = session.handle(.down, isRepeat: false)
     _ = session.handle(.down, isRepeat: false)
     let selected = session.selectedID
-    #expect(selected != nil)
+    #expect(session.rows.count == 2)
+    #expect(selected == f.bob.id)
+    #expect(selected != session.rows.first?.id)
     let extra = makeTask("Book a room", dueInDays: 0.5)
     session.update(tasks: f.tasks + [extra], now: now)
-    #expect(session.selectedID == selected)
+    #expect(ids(session).first == extra.id)
+    #expect(session.selectedID == f.bob.id)
     #expect(session.filter == "o")
     #expect(session.focus == .rows)
 }
@@ -405,7 +408,7 @@ private func ids(_ session: TaskListSession) -> [UUID] { session.rows.map(\.id) 
     #expect(session.selectedID == exact.id)
 }
 
-@Test func filterChangeSelectsFirstRowAndLeavesCardClosed() {
+@Test func filterChangeSelectsFirstRow() {
     let f = Fixture()
     var session = f.rowsSession()
     _ = session.handle(.down, isRepeat: false)
@@ -415,4 +418,37 @@ private func ids(_ session: TaskListSession) -> [UUID] { session.rows.map(\.id) 
     session.setFilter("zzzz")
     #expect(session.focus == .filter)
     #expect(session.selectedID == nil)
+}
+
+@Test func openCardKeepsItsTaskSelectedWhenFilterStillMatches() {
+    let f = Fixture()
+    var session = f.rowsSession()
+    _ = session.handle(.down, isRepeat: false)
+    _ = session.handle(.enter, isRepeat: false)
+    #expect(session.focus == .card(f.bob.id))
+    session.setFilter("o")
+    #expect(ids(session).contains(f.bob.id))
+    #expect(session.focus == .card(f.bob.id))
+    #expect(session.selectedID == f.bob.id)
+    #expect(session.handle(.escape, isRepeat: false) == .none)
+    #expect(session.focus == .rows)
+    #expect(session.selectedID == f.bob.id)
+}
+
+@Test func openCardClosesWhenFilterNoLongerMatchesItsTask() {
+    let f = Fixture()
+    var session = f.session()
+    _ = session.handle(.enter, isRepeat: false)
+    #expect(session.focus == .card(f.anna.id))
+    session.setFilter("milk")
+    #expect(session.focus == .rows)
+    #expect(session.selectedID == f.milk.id)
+    session.setFilter("zzzz")
+    #expect(session.focus == .filter)
+    #expect(session.selectedID == nil)
+}
+
+@Test func heldBackspaceWithEmptyFilterDoesNotLeaveMode() {
+    var session = Fixture().session()
+    #expect(session.handle(.backspace, isRepeat: true) == .none)
 }

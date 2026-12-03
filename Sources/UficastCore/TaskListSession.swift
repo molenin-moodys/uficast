@@ -57,7 +57,7 @@ public struct TaskListSession: Sendable {
 
     public mutating func handle(_ key: TaskKey, isRepeat: Bool) -> TaskAction {
         switch focus {
-        case .filter: handleFilter(key)
+        case .filter: handleFilter(key, isRepeat: isRepeat)
         case .rows: handleRows(key, isRepeat: isRepeat)
         case .card(let id): handleCard(key, id: id, isRepeat: isRepeat)
         }
@@ -65,7 +65,7 @@ public struct TaskListSession: Sendable {
 
     // MARK: Keys
 
-    private mutating func handleFilter(_ key: TaskKey) -> TaskAction {
+    private mutating func handleFilter(_ key: TaskKey, isRepeat: Bool) -> TaskAction {
         switch key {
         case .down:
             if !rows.isEmpty { focus = .rows }
@@ -74,7 +74,7 @@ public struct TaskListSession: Sendable {
         case .escape:
             return .leaveMode
         case .backspace:
-            if filter.isEmpty { return .leaveMode }
+            if filter.isEmpty && !isRepeat { return .leaveMode }
         case .tab:
             view = view == .open ? .done : .open
             selectFirstRow()
@@ -136,7 +136,12 @@ public struct TaskListSession: Sendable {
 
     private mutating func selectFirstRow() {
         rows = computeRows()
-        selectedID = rows.first?.id
+        // An open card keeps its task selected; otherwise the first row is selected.
+        if case .card(let id) = focus, rows.contains(where: { $0.id == id }) {
+            selectedID = id
+        } else {
+            selectedID = rows.first?.id
+        }
         normalizeFocus()
     }
 
